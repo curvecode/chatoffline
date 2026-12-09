@@ -1,5 +1,4 @@
 import type { PeerDevice } from '../types';
-import { generatePeerFingerprint } from './crypto';
 
 /** Maximum single-hop BLE direct range in meters */
 export const BLE_DIRECT_RANGE_M = 28;
@@ -104,8 +103,7 @@ export function computeMeshTopology(
     }
   }
 
-  // Dijkstra from LOCAL_ID
-  // Cost function: hopCount * 1000 + cumulativeDistance
+  // Dijkstra from LOCAL_ID: minimize hopCount first, then cumulative distance
   const bestCost = new Map<string, number>();
   const bestHops = new Map<string, number>();
   const prev = new Map<string, string | null>();
@@ -131,7 +129,6 @@ export function computeMeshTopology(
       const curHops = bestHops.get(current) ?? 0;
       if (curHops >= MESH_MAX_HOPS) continue;
 
-      // Only expand beyond direct neighbors if the current node can act as a relay
       const curNode = nodeCoords.get(current)!;
       if (current !== LOCAL_ID && (!meshRelayEnabled || !curNode.canRelay)) {
         continue;
@@ -170,7 +167,6 @@ export function computeMeshTopology(
       };
     }
 
-    // Reconstruct shortest path from LOCAL -> peer
     const routeIds: string[] = [];
     let cur: string | null | undefined = peer.id;
     while (cur) {
@@ -184,7 +180,6 @@ export function computeMeshTopology(
 
     const routePath = routeIds.map((id) => nodeCoords.get(id)?.label ?? id);
 
-    // Effective RSSI is the weakest hop in the chain for realistic UX
     let minRssi = directRssi;
     if (hops > 1) {
       minRssi = -32;
@@ -215,158 +210,3 @@ export function computeMeshTopology(
 
   return { peers: updatedPeers, edges };
 }
-
-export function createInitialSandboxPeers(): PeerDevice[] {
-  const now = Date.now();
-  return [
-    {
-      id: 'peer_lan_iph15',
-      deviceAddress: 'A4:C1:38:9F:02:1B',
-      deviceName: 'BLE-IPH15-8F2A',
-      alias: 'Lan (iPhone 15)',
-      source: 'mesh-sim',
-      trustedRelay: true,
-      verifiedFingerprint: true,
-      keyFingerprint: generatePeerFingerprint('A4:C1:38:9F:02:1B'),
-      x: 16,
-      y: -11,
-      poweredOn: true,
-      rssi: -68,
-      distanceMeters: 19.4,
-      connectionState: 'direct',
-      hopCount: 1,
-      routePath: [],
-      routeIds: [],
-      lastSeenAt: now - 15_000,
-      unreadCount: 0,
-      batteryPct: 84,
-      autoReplyEnabled: true,
-      syncedToCloud: false,
-      dirtySync: true,
-    },
-    {
-      id: 'peer_nam_s24u',
-      deviceAddress: 'D8:3A:DD:44:7C:0E',
-      deviceName: 'BLE-S24U-41C9',
-      alias: 'Nam (Galaxy S24)',
-      source: 'mesh-sim',
-      trustedRelay: true,
-      verifiedFingerprint: false,
-      keyFingerprint: generatePeerFingerprint('D8:3A:DD:44:7C:0E'),
-      x: -18,
-      y: 9,
-      poweredOn: true,
-      rssi: -70,
-      distanceMeters: 20.1,
-      connectionState: 'direct',
-      hopCount: 1,
-      routePath: [],
-      routeIds: [],
-      lastSeenAt: now - 42_000,
-      unreadCount: 0,
-      batteryPct: 67,
-      autoReplyEnabled: true,
-      syncedToCloud: false,
-      dirtySync: true,
-    },
-    {
-      id: 'peer_minh_mbp',
-      deviceAddress: '7C:D1:C3:18:B5:90',
-      deviceName: 'BLE-MBP3-09D4',
-      alias: 'Minh (MacBook)',
-      source: 'mesh-sim',
-      trustedRelay: true,
-      verifiedFingerprint: true,
-      keyFingerprint: generatePeerFingerprint('7C:D1:C3:18:B5:90'),
-      x: 34,
-      y: -21,
-      poweredOn: true,
-      rssi: -75,
-      distanceMeters: 40.0,
-      connectionState: 'mesh',
-      hopCount: 2,
-      routePath: [],
-      routeIds: [],
-      lastSeenAt: now - 120_000,
-      unreadCount: 1,
-      batteryPct: 92,
-      autoReplyEnabled: true,
-      syncedToCloud: false,
-      dirtySync: true,
-    },
-    {
-      id: 'peer_thao_pix9',
-      deviceAddress: 'F0:18:98:6E:2D:5A',
-      deviceName: 'BLE-PIX9-7E12',
-      alias: 'Thảo (Pixel 9)',
-      source: 'mesh-sim',
-      trustedRelay: true,
-      verifiedFingerprint: false,
-      keyFingerprint: generatePeerFingerprint('F0:18:98:6E:2D:5A'),
-      x: 49,
-      y: -4,
-      poweredOn: true,
-      rssi: -78,
-      distanceMeters: 49.2,
-      connectionState: 'mesh',
-      hopCount: 3,
-      routePath: [],
-      routeIds: [],
-      lastSeenAt: now - 240_000,
-      unreadCount: 0,
-      batteryPct: 51,
-      autoReplyEnabled: true,
-      syncedToCloud: false,
-      dirtySync: true,
-    },
-    {
-      id: 'peer_hung_watch',
-      deviceAddress: '2C:F0:5D:A1:88:34',
-      deviceName: 'BLE-XIAOMI-33B0',
-      alias: 'Hùng (Tầng 4)',
-      source: 'mesh-sim',
-      trustedRelay: true,
-      verifiedFingerprint: false,
-      keyFingerprint: generatePeerFingerprint('2C:F0:5D:A1:88:34'),
-      x: -44,
-      y: -31,
-      poweredOn: true,
-      rssi: -99,
-      distanceMeters: 53.8,
-      connectionState: 'out-of-range',
-      hopCount: 0,
-      routePath: [],
-      routeIds: [],
-      lastSeenAt: now - 1_800_000,
-      unreadCount: 0,
-      batteryPct: 38,
-      autoReplyEnabled: true,
-      syncedToCloud: false,
-      dirtySync: true,
-    },
-  ];
-}
-
-export const SIMULATED_REPLIES_VI = [
-  'Đã nhận được tin qua Bluetooth Mesh rõ ràng nhé!',
-  'Tín hiệu ổn định, máy mình đang bật chế độ cầu nối cho nhóm.',
-  'Ok bạn, mình đã lưu ngoại tuyến rồi. Lúc nào có mạng sẽ đồng bộ sau.',
-  'Nghe rõ! Mình đang ở cách hơi xa nên gói tin nhảy qua nút trung gian vẫn mượt.',
-  'Đã xác nhận. Có thông báo gì mới cứ phát broadcast lên mạng Mesh nhé.',
-];
-
-export const SIMULATED_REPLIES_EN = [
-  'Received clearly over the Bluetooth Mesh chain!',
-  'Signal looks solid, I have trusted relay enabled for the group.',
-  'Got it — saved offline locally. Will sync to Firebase once back online.',
-  'Loud and clear! Multi-hop relay delivered your encrypted packet.',
-  'Confirmed. Feel free to send a mesh broadcast if anything changes.',
-];
-
-export const SIMULATED_REPLIES_JA = [
-  'Bluetooth メッシュ経由で問題なく受信しました！',
-  '信号は安定しています。中継モードをオンにしています。',
-  '了解です。端末にオフライン保存しました。後で同期します。',
-  'マルチホップ中継で暗号化メッセージが届きました。',
-  '確認しました。緊急時は全体ブロードキャストを送ってください。',
-];

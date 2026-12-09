@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  Bluetooth,
   Check,
   CheckCheck,
   Clock,
@@ -28,7 +29,9 @@ import {
 } from '../types';
 import { getPeerDisplayName } from '../lib/meshRouting';
 import { formatSafetyCode } from '../lib/crypto';
+import type { BluetoothDiagnostic } from '../lib/bluetooth';
 import { SignalBars } from './SignalBars';
+import { BleDiagnosticNotice } from './BleDiagnosticNotice';
 
 interface ChatViewProps {
   t: Translations;
@@ -37,12 +40,15 @@ interface ChatViewProps {
   allPeers: PeerDevice[];
   messages: ChatMessage[];
   bleRadioEnabled: boolean;
+  bleDiagnostic: BluetoothDiagnostic | null;
+  lastBleError: string | null;
+  scanningBle: boolean;
+  onScanRealBle: () => void;
   onSendMessage: (text: string) => void;
   onUpdateAlias: (peerId: string, alias: string) => void;
   onOpenSafetyModal: (peer: PeerDevice) => void;
   onTogglePeerPower: (peerId: string) => void;
   onToggleTrustedRelay: (peerId: string) => void;
-  onToggleAutoReply: (peerId: string) => void;
   onFlushQueue: (peerId?: string) => void;
   onClearHistory: (peerId: string) => void;
   onDeleteDevice: (peerId: string) => void;
@@ -61,12 +67,15 @@ export function ChatView({
   allPeers,
   messages,
   bleRadioEnabled,
+  bleDiagnostic,
+  lastBleError,
+  scanningBle,
+  onScanRealBle,
   onSendMessage,
   onUpdateAlias,
   onOpenSafetyModal,
   onTogglePeerPower,
   onToggleTrustedRelay,
-  onToggleAutoReply,
   onFlushQueue,
   onClearHistory,
   onDeleteDevice,
@@ -105,17 +114,34 @@ export function ChatView({
         <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-100 text-balance">
           {t.chat.emptyTitle}
         </h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm mt-2 leading-relaxed">
+        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mt-2 leading-relaxed">
           {t.chat.emptyDesc}
         </p>
-        <button
-          type="button"
-          onClick={() => onOpenMeshMap()}
-          className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium transition-colors whitespace-nowrap"
-        >
-          <Radar className="w-4 h-4" />
-          {t.nav.mesh}
-        </button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={onScanRealBle}
+            disabled={scanningBle}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-medium transition-colors whitespace-nowrap"
+          >
+            <Bluetooth className="w-4 h-4" />
+            {scanningBle ? t.mesh.scanning : t.mesh.scanRealBle}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenMeshMap()}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors whitespace-nowrap"
+          >
+            <Radar className="w-4 h-4" />
+            {t.nav.mesh}
+          </button>
+        </div>
+        <BleDiagnosticNotice
+          diagnostic={bleDiagnostic}
+          lastError={lastBleError}
+          t={t}
+          className="mt-6 max-w-md text-left"
+        />
       </div>
     );
   }
@@ -592,18 +618,6 @@ export function ChatView({
                     className="w-4 h-4 accent-sky-600 rounded"
                   />
                 </label>
-
-                {peer.source === 'mesh-sim' && (
-                  <label className="flex items-center justify-between gap-3 cursor-pointer">
-                    <span className="text-xs text-slate-700 dark:text-slate-300">{t.chat.autoReplySim}</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(peer.autoReplyEnabled)}
-                      onChange={() => onToggleAutoReply(peer.id)}
-                      className="w-4 h-4 accent-sky-600 rounded"
-                    />
-                  </label>
-                )}
               </div>
 
               <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">

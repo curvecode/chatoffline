@@ -3,7 +3,6 @@ import {
   Bluetooth,
   BluetoothOff,
   MessageSquare,
-  Plus,
   Power,
   Radio,
   RotateCcw,
@@ -16,7 +15,9 @@ import {
   getPeerDisplayName,
   type MeshEdge,
 } from '../lib/meshRouting';
+import type { BluetoothDiagnostic } from '../lib/bluetooth';
 import { SignalBars } from './SignalBars';
+import { BleDiagnosticNotice } from './BleDiagnosticNotice';
 
 interface MeshRadarViewProps {
   t: Translations;
@@ -26,6 +27,8 @@ interface MeshRadarViewProps {
   activePackets: ActivePacket[];
   queuedMessagesCount: number;
   bleRadioEnabled: boolean;
+  bleDiagnostic: BluetoothDiagnostic | null;
+  lastBleError: string | null;
   onToggleBleRadio: () => void;
   onMovePeer: (peerId: string, x: number, y: number) => void;
   onSelectChat: (peerId: string) => void;
@@ -33,7 +36,6 @@ interface MeshRadarViewProps {
   onToggleTrustedRelay: (peerId: string) => void;
   onScanRealBle: () => void;
   scanningBle: boolean;
-  onAddVirtualNode: () => void;
   onResetLayout: () => void;
   onSendPing: () => void;
   focusPeerId?: string | null;
@@ -59,6 +61,8 @@ export function MeshRadarView({
   activePackets,
   queuedMessagesCount,
   bleRadioEnabled,
+  bleDiagnostic,
+  lastBleError,
   onToggleBleRadio,
   onMovePeer,
   onSelectChat,
@@ -66,14 +70,13 @@ export function MeshRadarView({
   onToggleTrustedRelay,
   onScanRealBle,
   scanningBle,
-  onAddVirtualNode,
   onResetLayout,
   onSendPing,
   focusPeerId,
 }: MeshRadarViewProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(focusPeerId ?? peers[2]?.id ?? peers[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(focusPeerId ?? peers[0]?.id ?? null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   useEffect(() => {
@@ -177,31 +180,24 @@ export function MeshRadarView({
           <button
             type="button"
             onClick={onSendPing}
-            disabled={!bleRadioEnabled}
+            disabled={!bleRadioEnabled || peers.length === 0}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
           >
             <Radio className="w-3.5 h-3.5" />
             {t.mesh.broadcastPing}
           </button>
 
-          <button
-            type="button"
-            onClick={onAddVirtualNode}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t.mesh.addVirtualNode}
-          </button>
-
-          <button
-            type="button"
-            onClick={onResetLayout}
-            title={t.mesh.resetLayout}
-            aria-label={t.mesh.resetLayout}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
+          {peers.length > 0 && (
+            <button
+              type="button"
+              onClick={onResetLayout}
+              title={t.mesh.resetLayout}
+              aria-label={t.mesh.resetLayout}
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -247,6 +243,12 @@ export function MeshRadarView({
       <div className="flex-1 grid grid-cols-1 xl:grid-cols-[1fr_320px] min-h-[480px]">
         {/* Draggable Interactive SVG Proximity Map */}
         <div className="p-4 sm:p-6 flex flex-col items-center justify-center relative">
+          <BleDiagnosticNotice
+            diagnostic={bleDiagnostic}
+            lastError={lastBleError}
+            t={t}
+            className="w-full max-w-[600px] mb-4"
+          />
           <div className="w-full max-w-[600px] aspect-square bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden select-none">
             <svg
               ref={svgRef}
@@ -513,7 +515,7 @@ export function MeshRadarView({
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-400 dark:text-slate-500 text-center max-w-lg">
-            {t.mesh.dragHint}
+            {peers.length === 0 ? t.mesh.emptyRadarHint : t.mesh.dragHint}
           </p>
         </div>
 

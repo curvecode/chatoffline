@@ -64,8 +64,12 @@ function formatShortTime(ms: number): string {
 }
 
 function getInitials(label: string): string {
-  const parts = label.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
+  const parts = label
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'BL';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
@@ -278,8 +282,21 @@ export function Sidebar({
 
         {/* Peer Rows */}
         {filteredPeers.length === 0 ? (
-          <div className="px-4 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-            {t.sidebar.noDevicesMatch}
+          <div className="px-4 py-10 text-center space-y-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              {peers.length === 0 ? t.mesh.emptyRadarHint : t.sidebar.noDevicesMatch}
+            </p>
+            {peers.length === 0 && (
+              <button
+                type="button"
+                onClick={onScanBle}
+                disabled={scanningBle}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap"
+              >
+                <Bluetooth className="w-3.5 h-3.5" />
+                {scanningBle ? t.mesh.scanning : t.mesh.scanRealBle}
+              </button>
+            )}
           </div>
         ) : (
           filteredPeers.map((peer) => {

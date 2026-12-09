@@ -12,7 +12,47 @@ const KEYS = {
   MESSAGES: 'song_mesh_messages_v1',
   SETTINGS: 'song_mesh_settings_v1',
   BIOMETRIC: 'song_mesh_biometric_v1',
+  SAMPLES_PURGED: 'song_mesh_samples_purged_v2',
 } as const;
+
+const LEGACY_SAMPLE_PEER_IDS = new Set([
+  'peer_lan_iph15',
+  'peer_nam_s24u',
+  'peer_minh_mbp',
+  'peer_thao_pix9',
+  'peer_hung_watch',
+]);
+
+const LEGACY_SAMPLE_MSG_IDS = new Set([
+  'msg_seed_lan_1',
+  'msg_seed_lan_2',
+  'msg_seed_minh_1',
+  'msg_seed_hung_1',
+]);
+
+export function purgeLegacySampleDataOnce(): void {
+  try {
+    if (localStorage.getItem(KEYS.SAMPLES_PURGED) === '1') return;
+
+    const rawPeers = safeRead<PeerDevice[]>(KEYS.PEERS);
+    if (Array.isArray(rawPeers)) {
+      const realPeers = rawPeers.filter((p) => !LEGACY_SAMPLE_PEER_IDS.has(p.id));
+      safeWrite(KEYS.PEERS, realPeers);
+    }
+
+    const rawMsgs = safeRead<ChatMessage[]>(KEYS.MESSAGES);
+    if (Array.isArray(rawMsgs)) {
+      const realMsgs = rawMsgs.filter(
+        (m) => !LEGACY_SAMPLE_MSG_IDS.has(m.id) && !LEGACY_SAMPLE_PEER_IDS.has(m.peerDeviceId),
+      );
+      safeWrite(KEYS.MESSAGES, realMsgs);
+    }
+
+    localStorage.setItem(KEYS.SAMPLES_PURGED, '1');
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'vi',
@@ -58,16 +98,18 @@ export function saveIdentity(identity: LocalNodeIdentity): void {
   safeWrite(KEYS.IDENTITY, identity);
 }
 
-export function loadPeers(): PeerDevice[] | null {
-  return safeRead<PeerDevice[]>(KEYS.PEERS);
+export function loadPeers(): PeerDevice[] {
+  purgeLegacySampleDataOnce();
+  return safeRead<PeerDevice[]>(KEYS.PEERS) ?? [];
 }
 
 export function savePeers(peers: PeerDevice[]): void {
   safeWrite(KEYS.PEERS, peers);
 }
 
-export function loadMessages(): ChatMessage[] | null {
-  return safeRead<ChatMessage[]>(KEYS.MESSAGES);
+export function loadMessages(): ChatMessage[] {
+  purgeLegacySampleDataOnce();
+  return safeRead<ChatMessage[]>(KEYS.MESSAGES) ?? [];
 }
 
 export function saveMessages(messages: ChatMessage[]): void {

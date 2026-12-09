@@ -2,8 +2,8 @@
 
 Ứng dụng nhắn tin ngoại tuyến qua **Bluetooth Low Energy (BLE)** kết hợp định tuyến mạng lưới **Mesh đa chặng (Dijkstra)**, mã hóa đầu cuối **AES-256-GCM / ECDH P-256**, khóa sinh trắc học **WebAuthn / PIN** và đồng bộ dữ liệu mã hóa lên **Firebase Firestore** khi có Internet.
 
-- **Trang ứng dụng (GitHub Pages):** `https://curvecode.github.io/song-mesh-chat/`
-- **Repository:** `https://github.com/curvecode/song-mesh-chat`
+- **Trang ứng dụng (GitHub Pages):** `https://curvecode.github.io/chatoffline/`
+- **Repository:** `https://github.com/curvecode/chatoffline`
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## Đẩy code lên GitHub (`curvecode`)
 
-1. Tạo một repository mới trên GitHub tại [github.com/new](https://github.com/new) với tên **`song-mesh-chat`** (hoặc tên bất kỳ — workflow sẽ tự động nhận đúng đường dẫn `base`).
+1. Tạo một repository mới trên GitHub tại [github.com/new](https://github.com/new) với tên **`chatoffline`** (hoặc tên bất kỳ — workflow sẽ tự động nhận đúng đường dẫn `base`).
 2. Chạy các lệnh sau trong thư mục dự án:
 
 ```bash
@@ -31,11 +31,11 @@ git init
 git add .
 git commit -m "Initial commit: Sóng Bluetooth Mesh Chat"
 git branch -M main
-git remote add origin https://github.com/curvecode/song-mesh-chat.git
+git remote add origin https://github.com/curvecode/chatoffline.git
 git push -u origin main
 ```
 
-> **Lưu ý:** Nếu bạn đặt tên repo khác `song-mesh-chat`, hãy cập nhật URL ở lệnh `git remote add origin` và trường `homepage`/`repository` trong `package.json`. File `.github/workflows/deploy-pages.yml` tự động tính `VITE_BASE_PATH` cho cả repo thường (`curvecode.github.io/<ten-repo>/`), root domain (`curvecode.github.io/`) lẫn tên miền riêng.
+> **Lưu ý:** Nếu bạn đặt tên repo khác `chatoffline`, hãy cập nhật URL ở lệnh `git remote add origin` và trường `homepage`/`repository` trong `package.json`. File `.github/workflows/deploy-pages.yml` tự động tính `VITE_BASE_PATH` cho cả repo thường (`curvecode.github.io/<ten-repo>/`), root domain (`curvecode.github.io/`) lẫn tên miền riêng.
 
 ---
 
@@ -80,7 +80,7 @@ npm run lint
 # Build production mặc định (base: /)
 npm run build
 
-# Build thử với đường dẫn GitHub Pages (/song-mesh-chat/)
+# Build thử với đường dẫn GitHub Pages (/chatoffline/)
 npm run build:pages
 
 # Xem trước bản build

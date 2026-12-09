@@ -13,12 +13,16 @@ import {
 import type { Translations } from '../i18n';
 import { SCHEMA_LIMITS, type PeerDevice } from '../types';
 import { getPeerDisplayName } from '../lib/meshRouting';
+import type { BluetoothDiagnostic } from '../lib/bluetooth';
 import { SignalBars } from './SignalBars';
+import { BleDiagnosticNotice } from './BleDiagnosticNotice';
 
 interface DevicesViewProps {
   t: Translations;
   peers: PeerDevice[];
   scanningBle: boolean;
+  bleDiagnostic: BluetoothDiagnostic | null;
+  lastBleError: string | null;
   onScanRealBle: () => void;
   onAddManualDevice: (deviceName: string, alias: string, macAddress: string) => void;
   onUpdateAlias: (peerId: string, alias: string) => void;
@@ -32,6 +36,8 @@ export function DevicesView({
   t,
   peers,
   scanningBle,
+  bleDiagnostic,
+  lastBleError,
   onScanRealBle,
   onAddManualDevice,
   onUpdateAlias,
@@ -104,18 +110,33 @@ export function DevicesView({
         </div>
       </header>
 
-      <div className="p-4 sm:p-8 flex-1">
+      <div className="p-4 sm:p-8 flex-1 space-y-4">
+        <BleDiagnosticNotice diagnostic={bleDiagnostic} lastError={lastBleError} t={t} />
+
         {peers.length === 0 ? (
           <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-12 text-center space-y-4">
-            <p className="text-sm text-slate-500 dark:text-slate-400">{t.devices.emptyState}</p>
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              {t.devices.addManual}
-            </button>
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+              {t.devices.emptyState}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={onScanRealBle}
+                disabled={scanningBle}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-medium transition-colors"
+              >
+                <Bluetooth className="w-4 h-4" />
+                {scanningBle ? t.mesh.scanning : t.devices.scanRealBle}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                {t.devices.addManual}
+              </button>
+            </div>
           </div>
         ) : (
           <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">

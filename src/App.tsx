@@ -25,15 +25,16 @@ import {
   sanitizeId,
 } from './lib/crypto';
 import { registerBiometricCredential } from './lib/biometric';
+import { computeMeshTopology, getPeerDisplayName } from './lib/meshRouting';
 import {
-  SIMULATED_REPLIES_EN,
-  SIMULATED_REPLIES_JA,
-  SIMULATED_REPLIES_VI,
-  computeMeshTopology,
-  createInitialSandboxPeers,
-  getPeerDisplayName,
-} from './lib/meshRouting';
-import { MeshBroadcastBus, scanRealBluetoothDevice } from './lib/bluetooth';
+  MeshBroadcastBus,
+  diagnoseWebBluetooth,
+  disconnectRealBleDevice,
+  getPreviouslyPairedBluetoothDevices,
+  scanRealBluetoothDevice,
+  sendViaRealBleGatt,
+  type BluetoothDiagnostic,
+} from './lib/bluetooth';
 import {
   buildBackupJson,
   loadBiometricConfig,
@@ -73,97 +74,7 @@ import { SettingsView } from './components/SettingsView';
 import { SafetyCodeModal } from './components/SafetyCodeModal';
 import { BiometricLockScreen } from './components/BiometricLockScreen';
 import { ToastStack } from './components/ToastStack';
-
-const FALLBACK_NODE_NAMES = [
-  'Khánh (iPad)',
-  'Vy (iPhone 14)',
-  'Đức (Laptop)',
-  'My (Galaxy A55)',
-  'Tuấn (OnePlus)',
-  'Hà (Pixel 8)',
-];
-
-async function createSeedMessages(identity: LocalNodeIdentity): Promise<ChatMessage[]> {
-  const now = Date.now();
-  const specs: Array<{
-    id: string;
-    peerDeviceId: string;
-    direction: 'outgoing' | 'incoming';
-    text: string;
-    transport: ChatMessage['transport'];
-    hopCount: number;
-    routePath: string[];
-    status: ChatMessage['status'];
-    offsetMs: number;
-  }> = [
-    {
-      id: 'msg_seed_lan_1',
-      peerDeviceId: 'peer_lan_iph15',
-      direction: 'incoming',
-      text: 'Chào bạn! Máy mình đã bắt sóng BLE trực tiếp, đang giữ chế độ cầu nối Mesh cho cả nhóm.',
-      transport: 'ble-direct',
-      hopCount: 1,
-      routePath: ['Lan (iPhone 15)', 'Bạn'],
-      status: 'delivered',
-      offsetMs: 420_000,
-    },
-    {
-      id: 'msg_seed_lan_2',
-      peerDeviceId: 'peer_lan_iph15',
-      direction: 'outgoing',
-      text: 'Tuyệt vời, ở khu này không có Wi-Fi nên mình dùng Sóng nhắn qua Bluetooth luôn.',
-      transport: 'ble-direct',
-      hopCount: 1,
-      routePath: ['Bạn', 'Lan (iPhone 15)'],
-      status: 'delivered',
-      offsetMs: 360_000,
-    },
-    {
-      id: 'msg_seed_minh_1',
-      peerDeviceId: 'peer_minh_mbp',
-      direction: 'incoming',
-      text: 'Mình ở phòng bên cách hơn 40m nhưng tin vẫn chuyển tiếp mượt qua máy của Lan (2 chặng)!',
-      transport: 'ble-mesh',
-      hopCount: 2,
-      routePath: ['Minh (MacBook)', 'Lan (iPhone 15)', 'Bạn'],
-      status: 'delivered',
-      offsetMs: 120_000,
-    },
-    {
-      id: 'msg_seed_hung_1',
-      peerDeviceId: 'peer_hung_watch',
-      direction: 'outgoing',
-      text: 'Khi nào xuống tầng 2 thì nhắn mình nhé — tin này đã tự lưu ngoại tuyến.',
-      transport: 'ble-direct',
-      hopCount: 0,
-      routePath: [],
-      status: 'queued',
-      offsetMs: 90_000,
-    },
-  ];
-
-  const out: ChatMessage[] = [];
-  for (const s of specs) {
-    const enc = await encryptAesGcm(s.text, identity.localSecretB64);
-    out.push({
-      id: s.id,
-      peerDeviceId: s.peerDeviceId,
-      direction: s.direction,
-      text: s.text,
-      ciphertext: enc.ciphertext,
-      iv: enc.iv,
-      keyFingerprint: identity.keyFingerprint,
-      isBroadcast: false,
-      transport: s.transport,
-      hopCount: s.hopCount,
-      routePath: s.routePath,
-      status: s.status,
-      sentAtMs: now - s.offsetMs,
-      syncedToCloud: false,
-    });
-  }
-  return out;
-}
+import { getBleDiagnosticText } from './components/BleDiagnosticNotice';
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -174,12 +85,15 @@ export default function App() {
   });
 
   const [identity, setIdentity] = useState<LocalNodeIdentity | null>(() => loadIdentity());
-  const [rawPeers, setRawPeers] = useState<PeerDevice[]>(() => loadPeers() ?? createInitialSandboxPeers());
-  const [messages, setMessages] = useState<ChatMessage[]>(() => loadMessages() ?? []);
+  const [rawPeers, setRawPeers] = useState<PeerDevice[]>(() => loadPeers());
+  const [messages, setMessages] = useState<ChatMessage[]>(() => loadMessages());
   const [booted, setBooted] = useState(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>('chat');
-  const [selectedPeerId, setSelectedPeerId] = useState<string | null>('peer_minh_mbp');
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(() => {
+    const existing = loadPeers();
+    return existing[0]?.id ?? null;
+  });
   const [mobileShowChat, setMobileShowChat] = useState(false);
   const [meshFocusPeerId, setMeshFocusPeerId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -188,6 +102,8 @@ export default function App() {
 
   const [activePackets, setActivePackets] = useState<ActivePacket[]>([]);
   const [scanningBle, setScanningBle] = useState(false);
+  const [bleDiagnostic, setBleDiagnostic] = useState<BluetoothDiagnostic | null>(null);
+  const [lastBleError, setLastBleError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [user, setUser] = useState<User | null>(null);
@@ -203,7 +119,6 @@ export default function App() {
   );
 
   const busRef = useRef<MeshBroadcastBus | null>(null);
-  const replyCounterRef = useRef(0);
   const prevReachableRef = useRef<Map<string, boolean>>(new Map());
   const syncingRef = useRef(false);
 
@@ -216,7 +131,7 @@ export default function App() {
       setToasts((prev) => [...prev.slice(-3), { id, title, body, tone }]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 4200);
+      }, 5600);
     },
     [],
   );
@@ -225,7 +140,43 @@ export default function App() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // Boot ECDH P-256 identity & encrypted initial sample history on first visit
+  const handleBleDisconnect = useCallback((peerId: string) => {
+    setRawPeers((prev) =>
+      prev.map((p) => (p.id === peerId ? { ...p, poweredOn: false, lastSeenAt: Date.now() } : p)),
+    );
+  }, []);
+
+  const handleBleIncomingText = useCallback(
+    (peerId: string, incomingText: string) => {
+      if (!identity) return;
+      void encryptAesGcm(incomingText, identity.localSecretB64).then((enc) => {
+        const msg: ChatMessage = {
+          id: makeUniqueId('msg'),
+          peerDeviceId: peerId,
+          direction: 'incoming',
+          text: incomingText,
+          ciphertext: enc.ciphertext,
+          iv: enc.iv,
+          keyFingerprint: identity.keyFingerprint,
+          isBroadcast: false,
+          transport: 'ble-direct',
+          hopCount: 1,
+          routePath: [peerId, t.chat.you],
+          status: 'delivered',
+          sentAtMs: Date.now(),
+          syncedToCloud: false,
+        };
+        setMessages((prev) => [...prev, msg]);
+        if (settings.soundEnabled) playSubtleChime('message');
+        if (settings.notificationsEnabled && document.visibilityState === 'hidden') {
+          triggerSystemNotification(`Sóng · BLE`, incomingText);
+        }
+      });
+    },
+    [identity, settings.soundEnabled, settings.notificationsEnabled, t.chat.you],
+  );
+
+  // Boot ECDH P-256 identity, diagnose Web Bluetooth, and restore previously paired real BLE devices
   useEffect(() => {
     let active = true;
     async function init() {
@@ -237,20 +188,32 @@ export default function App() {
       if (!active) return;
       setIdentity(currentIdentity);
 
-      const storedMsgs = loadMessages();
-      if (storedMsgs === null) {
-        const seeded = await createSeedMessages(currentIdentity);
-        if (!active) return;
-        setMessages(seeded);
-        saveMessages(seeded);
+      const diag = await diagnoseWebBluetooth();
+      if (!active) return;
+      setBleDiagnostic(diag);
+
+      const paired = await getPreviouslyPairedBluetoothDevices({
+        onDisconnect: handleBleDisconnect,
+      });
+      if (active && paired.length > 0) {
+        setRawPeers((prev) => {
+          const map = new Map(prev.map((p) => [p.id, p]));
+          for (const btPeer of paired) {
+            if (!map.has(btPeer.id)) {
+              map.set(btPeer.id, btPeer);
+            }
+          }
+          return Array.from(map.values());
+        });
       }
+
       setBooted(true);
     }
     void init();
     return () => {
       active = false;
     };
-  }, []);
+  }, [handleBleDisconnect]);
 
   // Theme class synchronization on <html>
   useEffect(() => {
@@ -382,11 +345,12 @@ export default function App() {
               ? {
                   ...m,
                   status: 'relaying',
-                  transport: peer.source === 'broadcast-channel'
-                    ? 'broadcast-channel'
-                    : peer.connectionState === 'direct'
-                      ? 'ble-direct'
-                      : 'ble-mesh',
+                  transport:
+                    peer.source === 'broadcast-channel'
+                      ? 'broadcast-channel'
+                      : peer.connectionState === 'direct'
+                        ? 'ble-direct'
+                        : 'ble-mesh',
                   hopCount: peer.hopCount,
                   routePath: peer.routePath,
                 }
@@ -394,7 +358,9 @@ export default function App() {
           ),
         );
 
-        if (peer.source === 'broadcast-channel' && identity) {
+        if (peer.source === 'web-bluetooth') {
+          void sendViaRealBleGatt(peer.id, `${msg.iv}:${msg.ciphertext}\n`);
+        } else if (peer.source === 'broadcast-channel' && identity) {
           busRef.current?.sendMessage({
             messageId: msg.id,
             fromId: identity.deviceId,
@@ -420,7 +386,16 @@ export default function App() {
       pushToast(t.toasts.queueFlushed, `${toFlush.length}`, 'success');
       if (settings.soundEnabled) playSubtleChime('connect');
     },
-    [peers, messages, settings.bleRadioEnabled, settings.soundEnabled, identity, spawnPacketAnimation, pushToast, t.toasts.queueFlushed],
+    [
+      peers,
+      messages,
+      settings.bleRadioEnabled,
+      settings.soundEnabled,
+      identity,
+      spawnPacketAnimation,
+      pushToast,
+      t.toasts.queueFlushed,
+    ],
   );
 
   // Detect peers transitioning from out-of-range -> reachable and auto-flush queued history
@@ -440,7 +415,7 @@ export default function App() {
     }
   }, [peers, booted, flushQueuedForPeers]);
 
-  // Multi-tab real offline P2P mesh via BroadcastChannel
+  // Multi-tab real offline P2P mesh via BroadcastChannel (same browser profile)
   useEffect(() => {
     if (!identity || !booted) return;
     const bus = new MeshBroadcastBus(identity.deviceId, (packet) => {
@@ -464,7 +439,6 @@ export default function App() {
           const dist = 9 + Math.random() * 7;
           pushToast(t.toasts.newPeerTab, `${packet.displayName} (${packet.deviceAddress})`, 'info');
           if (settings.soundEnabled) playSubtleChime('connect');
-          // Reply back so the new tab also discovers us immediately
           setTimeout(() => bus.announce(identity), 120);
           return [
             ...prev,
@@ -488,7 +462,6 @@ export default function App() {
               routeIds: [],
               lastSeenAt: Date.now(),
               unreadCount: 0,
-              autoReplyEnabled: false,
               syncedToCloud: false,
               dirtySync: true,
             },
@@ -582,11 +555,7 @@ export default function App() {
 
         setSettings((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
         if (!silent) {
-          pushToast(
-            t.toasts.syncComplete,
-            `${devSet.size} · ${msgSet.size}`,
-            'success',
-          );
+          pushToast(t.toasts.syncComplete, `${devSet.size} · ${msgSet.size}`, 'success');
           if (settings.soundEnabled) playSubtleChime('sync');
         }
       } catch (err) {
@@ -634,7 +603,7 @@ export default function App() {
                 deviceAddress: d.deviceAddress || generateRandomMac(),
                 deviceName: d.deviceName || 'BLE-CLOUD-NODE',
                 alias: d.alias || '',
-                source: d.source || 'mesh-sim',
+                source: d.source || 'web-bluetooth',
                 trustedRelay: Boolean(d.trustedRelay),
                 verifiedFingerprint: false,
                 keyFingerprint: d.keyFingerprint || generatePeerFingerprint(d.id),
@@ -743,6 +712,9 @@ export default function App() {
 
       for (const rp of reachablePeers) {
         spawnPacketAnimation(rp.routeIds, cleanText.slice(0, 12), true, 320);
+        if (rp.source === 'web-bluetooth') {
+          void sendViaRealBleGatt(rp.id, `${encrypted.iv}:${encrypted.ciphertext}\n`);
+        }
       }
 
       busRef.current?.sendMessage({
@@ -801,7 +773,9 @@ export default function App() {
     const hopMs = 340;
     spawnPacketAnimation(peer.routeIds, cleanText.slice(0, 12), false, hopMs);
 
-    if (peer.source === 'broadcast-channel') {
+    if (peer.source === 'web-bluetooth') {
+      await sendViaRealBleGatt(peer.id, `${encrypted.iv}:${encrypted.ciphertext}\n`);
+    } else if (peer.source === 'broadcast-channel') {
       busRef.current?.sendMessage({
         messageId: msgId,
         fromId: identity.deviceId,
@@ -824,78 +798,67 @@ export default function App() {
         );
       }, peer.hopCount * hopMs);
     }
-
-    // Optional realistic simulated mesh echo reply for sandbox peers
-    if (peer.source === 'mesh-sim' && peer.autoReplyEnabled) {
-      const pool =
-        settings.language === 'en'
-          ? SIMULATED_REPLIES_EN
-          : settings.language === 'ja'
-            ? SIMULATED_REPLIES_JA
-            : SIMULATED_REPLIES_VI;
-      const replyText = pool[replyCounterRef.current % pool.length];
-      replyCounterRef.current += 1;
-      const reverseIds = [...peer.routeIds].reverse();
-      const reversePath = [...peer.routePath].reverse();
-      const replyDelay = Math.max(900, peer.hopCount * hopMs + 700);
-
-      setTimeout(() => {
-        spawnPacketAnimation(reverseIds, replyText.slice(0, 12), false, hopMs);
-        void encryptAesGcm(replyText, identity.localSecretB64).then((encReply) => {
-          setTimeout(() => {
-            const replyMsg: ChatMessage = {
-              id: makeUniqueId('msg'),
-              peerDeviceId: peer.id,
-              direction: 'incoming',
-              text: replyText,
-              ciphertext: encReply.ciphertext,
-              iv: encReply.iv,
-              keyFingerprint: peer.keyFingerprint,
-              isBroadcast: false,
-              transport: peer.hopCount > 1 ? 'ble-mesh' : 'ble-direct',
-              hopCount: peer.hopCount,
-              routePath: reversePath,
-              status: 'delivered',
-              sentAtMs: Date.now(),
-              senderLabel: getPeerDisplayName(peer),
-              syncedToCloud: false,
-            };
-            setMessages((prev) => [...prev, replyMsg]);
-            if (settings.soundEnabled) playSubtleChime('message');
-            if (settings.notificationsEnabled && document.visibilityState === 'hidden') {
-              triggerSystemNotification(`Sóng · ${getPeerDisplayName(peer)}`, replyText);
-            }
-          }, peer.hopCount * hopMs);
-        });
-      }, replyDelay);
-    }
   };
 
   const handleScanRealBle = async () => {
     setScanningBle(true);
-    const res = await scanRealBluetoothDevice();
+    const diag = await diagnoseWebBluetooth();
+    setBleDiagnostic(diag);
+
+    const res = await scanRealBluetoothDevice({
+      onDisconnect: handleBleDisconnect,
+      onIncomingText: handleBleIncomingText,
+    });
     setScanningBle(false);
 
     if (res.status === 'ok') {
+      setLastBleError(null);
       const scanned = res.device;
       setRawPeers((prev) => {
         const exists = prev.find((p) => p.id === scanned.id);
         if (exists) {
           return prev.map((p) =>
             p.id === scanned.id
-              ? { ...p, poweredOn: true, rssi: scanned.rssi, lastSeenAt: Date.now(), dirtySync: true }
+              ? {
+                  ...p,
+                  deviceName: scanned.deviceName,
+                  poweredOn: true,
+                  rssi: scanned.rssi,
+                  lastSeenAt: Date.now(),
+                  dirtySync: true,
+                }
               : p,
           );
         }
         return [scanned, ...prev];
       });
       setSelectedPeerId(scanned.id);
-      pushToast(t.mesh.bleScanSuccess, `${scanned.deviceName} · ${scanned.deviceAddress}`, 'success');
+      const detail = res.hasUartService
+        ? `${scanned.deviceName} · ${t.mesh.bleGattUartReady}`
+        : res.gattConnected
+          ? `${scanned.deviceName} · ${t.mesh.bleGattConnected}`
+          : `${scanned.deviceName} · ${t.mesh.bleGattAdvertisingOnly}`;
+      pushToast(t.mesh.bleScanSuccess, detail, 'success');
       if (settings.soundEnabled) playSubtleChime('connect');
     } else if (res.status === 'cancelled') {
       pushToast(t.mesh.bleScanCancelled, undefined, 'info');
     } else {
-      pushToast(t.mesh.bleNotSupported, undefined, 'warning');
+      let friendly = getBleDiagnosticText(diag, t);
+      if (res.errorKind === 'globally-disabled') {
+        friendly = t.mesh.bleDiagGloballyDisabled;
+      } else if (res.errorKind === 'permission-blocked') {
+        friendly = t.mesh.bleDiagPermissionBlocked;
+      } else if (res.errorKind === 'adapter-unavailable') {
+        friendly = diag.isLinux
+          ? `${t.mesh.bleDiagAdapterOff} ${t.mesh.bleDiagLinuxHint}`
+          : t.mesh.bleDiagAdapterOff;
+      } else if (res.errorKind === 'unknown') {
+        friendly = res.rawMessage;
+      }
+      const fullError =
+        res.errorKind === 'unknown' ? friendly : `${friendly} (${res.rawMessage})`;
+      setLastBleError(fullError);
+      pushToast(friendly, res.rawMessage, 'warning');
     }
   };
 
@@ -922,12 +885,6 @@ export default function App() {
     );
   };
 
-  const handleToggleAutoReply = (peerId: string) => {
-    setRawPeers((prev) =>
-      prev.map((p) => (p.id === peerId ? { ...p, autoReplyEnabled: !p.autoReplyEnabled } : p)),
-    );
-  };
-
   const handleToggleVerified = (peerId: string) => {
     setRawPeers((prev) =>
       prev.map((p) =>
@@ -940,45 +897,10 @@ export default function App() {
     setRawPeers((prev) => prev.map((p) => (p.id === peerId ? { ...p, x, y } : p)));
   };
 
-  const handleAddVirtualNode = () => {
-    const mac = generateRandomMac();
-    const suffix = mac.replace(/:/g, '').slice(-4);
-    const label = FALLBACK_NODE_NAMES[rawPeers.length % FALLBACK_NODE_NAMES.length];
-    const angle = (rawPeers.length * 1.15) % (Math.PI * 2);
-    const radius = 20 + (rawPeers.length % 3) * 14;
-    const node: PeerDevice = {
-      id: makeUniqueId('peer'),
-      deviceAddress: mac,
-      deviceName: `BLE-NODE-${suffix}`,
-      alias: label,
-      source: 'mesh-sim',
-      trustedRelay: true,
-      verifiedFingerprint: false,
-      keyFingerprint: generatePeerFingerprint(mac),
-      x: Number((Math.cos(angle) * radius).toFixed(1)),
-      y: Number((Math.sin(angle) * radius).toFixed(1)),
-      poweredOn: true,
-      rssi: -76,
-      distanceMeters: radius,
-      connectionState: 'direct',
-      hopCount: 1,
-      routePath: [],
-      routeIds: [],
-      lastSeenAt: Date.now(),
-      unreadCount: 0,
-      autoReplyEnabled: true,
-      syncedToCloud: false,
-      dirtySync: true,
-    };
-    setRawPeers((prev) => [...prev, node]);
-    setMeshFocusPeerId(node.id);
-    pushToast(t.toasts.deviceAdded, `${label} · ${mac}`, 'success');
-  };
-
   const handleAddManualDevice = (deviceName: string, alias: string, macAddress: string) => {
     const mac = macAddress || generateRandomMac();
     const angle = Math.random() * Math.PI * 2;
-    const radius = 14 + Math.random() * 10;
+    const radius = 12 + Math.random() * 10;
     const node: PeerDevice = {
       id: makeUniqueId('peer'),
       deviceAddress: mac,
@@ -999,15 +921,16 @@ export default function App() {
       routeIds: [],
       lastSeenAt: Date.now(),
       unreadCount: 0,
-      autoReplyEnabled: true,
       syncedToCloud: false,
       dirtySync: true,
     };
     setRawPeers((prev) => [node, ...prev]);
+    setSelectedPeerId(node.id);
     pushToast(t.toasts.deviceAdded, alias || deviceName, 'success');
   };
 
   const handleDeleteDevice = (peerId: string) => {
+    disconnectRealBleDevice(peerId);
     setRawPeers((prev) => prev.filter((p) => p.id !== peerId));
     if (selectedPeerId === peerId) {
       setSelectedPeerId(null);
@@ -1024,18 +947,14 @@ export default function App() {
   };
 
   const handleResetLayout = () => {
-    const defaults = createInitialSandboxPeers();
-    const defaultPos = new Map(defaults.map((d) => [d.id, { x: d.x, y: d.y }]));
     setRawPeers((prev) =>
       prev.map((p, idx) => {
-        const dp = defaultPos.get(p.id);
-        if (dp) return { ...p, x: dp.x, y: dp.y, poweredOn: true };
-        const angle = (idx * 1.1) % (Math.PI * 2);
+        const angle = (idx * ((Math.PI * 2) / Math.max(1, prev.length)));
+        const radius = 16;
         return {
           ...p,
-          x: Number((Math.cos(angle) * 22).toFixed(1)),
-          y: Number((Math.sin(angle) * 22).toFixed(1)),
-          poweredOn: true,
+          x: Number((Math.cos(angle) * radius).toFixed(1)),
+          y: Number((Math.sin(angle) * radius).toFixed(1)),
         };
       }),
     );
@@ -1046,7 +965,7 @@ export default function App() {
     for (const rp of reachable) {
       spawnPacketAnimation(rp.routeIds, 'PING', true, 300);
     }
-    if (settings.soundEnabled) playSubtleChime('sync');
+    if (settings.soundEnabled && reachable.length > 0) playSubtleChime('sync');
   };
 
   const handleExportBackup = () => {
@@ -1219,12 +1138,15 @@ export default function App() {
             allPeers={peers}
             messages={activeMessages}
             bleRadioEnabled={settings.bleRadioEnabled}
+            bleDiagnostic={bleDiagnostic}
+            lastBleError={lastBleError}
+            scanningBle={scanningBle}
+            onScanRealBle={() => void handleScanRealBle()}
             onSendMessage={(text) => void handleSendMessage(text)}
             onUpdateAlias={handleUpdateAlias}
             onOpenSafetyModal={(p) => setSafetyModalPeerId(p.id)}
             onTogglePeerPower={handleTogglePeerPower}
             onToggleTrustedRelay={handleToggleTrustedRelay}
-            onToggleAutoReply={handleToggleAutoReply}
             onFlushQueue={(pid) => flushQueuedForPeers(pid ? [pid] : undefined)}
             onClearHistory={handleClearHistory}
             onDeleteDevice={handleDeleteDevice}
@@ -1246,6 +1168,8 @@ export default function App() {
             activePackets={activePackets}
             queuedMessagesCount={queuedTotal}
             bleRadioEnabled={settings.bleRadioEnabled}
+            bleDiagnostic={bleDiagnostic}
+            lastBleError={lastBleError}
             onToggleBleRadio={() =>
               setSettings((prev) => ({ ...prev, bleRadioEnabled: !prev.bleRadioEnabled }))
             }
@@ -1258,7 +1182,6 @@ export default function App() {
             onToggleTrustedRelay={handleToggleTrustedRelay}
             onScanRealBle={() => void handleScanRealBle()}
             scanningBle={scanningBle}
-            onAddVirtualNode={handleAddVirtualNode}
             onResetLayout={handleResetLayout}
             onSendPing={handleSendPing}
             focusPeerId={meshFocusPeerId}
@@ -1270,6 +1193,8 @@ export default function App() {
             t={t}
             peers={peers}
             scanningBle={scanningBle}
+            bleDiagnostic={bleDiagnostic}
+            lastBleError={lastBleError}
             onScanRealBle={() => void handleScanRealBle()}
             onAddManualDevice={handleAddManualDevice}
             onUpdateAlias={handleUpdateAlias}
@@ -1354,7 +1279,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Compact Mobile Bottom Navigation (56px, hidden when inside active chat thread to maximize compose space) */}
+      {/* Compact Mobile Bottom Navigation */}
       {!(activeTab === 'chat' && mobileShowChat) && (
         <nav
           aria-label="Mobile navigation"

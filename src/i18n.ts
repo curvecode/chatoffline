@@ -124,6 +124,21 @@ export interface Translations {
     bleNotSupported: string;
     bleScanSuccess: string;
     bleScanCancelled: string;
+    bleDiagReady: string;
+    bleDiagGloballyDisabled: string;
+    bleDiagPermissionBlocked: string;
+    bleDiagAdapterOff: string;
+    bleDiagLinuxHint: string;
+    bleDiagBrave: string;
+    bleDiagFirefox: string;
+    bleDiagSafari: string;
+    bleDiagIOS: string;
+    bleDiagIframe: string;
+    bleDiagInsecure: string;
+    bleGattConnected: string;
+    bleGattUartReady: string;
+    bleGattAdvertisingOnly: string;
+    emptyRadarHint: string;
   };
   devices: {
     title: string;
@@ -393,16 +408,31 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       allowRelay: 'Cầu nối tin cậy',
       sourceLabel: 'Nguồn phát hiện',
       sourceBle: 'Web Bluetooth thật',
-      sourceTab: 'Tab trình duyệt trực tiếp',
-      sourceSim: 'Nút Mesh mô phỏng',
-      multiTabTip: 'Mẹo: Mở Sóng ở thêm 1 tab trình duyệt khác để hai tab tự phát hiện và nhắn tin mã hóa trực tiếp không cần Internet.',
+      sourceTab: 'Tab cùng trình duyệt',
+      sourceSim: 'Thêm thủ công',
+      multiTabTip: 'Mẹo: Mở thêm 1 tab trong cùng profile trình duyệt để 2 tab tự phát hiện và nhắn tin mã hóa trực tiếp không cần Internet.',
       directCount: 'Trực tiếp',
       meshCount: 'Qua cầu nối',
       offlineCount: 'Ngoài vùng',
       queuedCount: 'Tin chờ gửi',
-      bleNotSupported: 'Trình duyệt hoặc khung hiển thị hiện tại chưa hỗ trợ Web Bluetooth API. Bạn có thể dùng Chrome/Edge trực tiếp hoặc mở 2 tab để thử nghiệm P2P thực tế.',
+      bleNotSupported: 'Trình duyệt hiện tại không có Web Bluetooth API. Hãy dùng Google Chrome, Microsoft Edge hoặc Opera trên máy tính/Android.',
       bleScanSuccess: 'Đã ghép nối thiết bị BLE',
       bleScanCancelled: 'Đã hủy quét Bluetooth.',
+      bleDiagReady: 'Web Bluetooth sẵn sàng quét thiết bị thật ở gần.',
+      bleDiagGloballyDisabled: 'Web Bluetooth đang bị tắt trong Chrome (thường gặp trên Linux hoặc cấu hình bảo mật). Mở chrome://flags/#enable-web-bluetooth → chọn Enabled → Relaunch Chrome.',
+      bleDiagPermissionBlocked: 'Quyền Bluetooth bị chặn. Kiểm tra biểu tượng cài đặt bên trái thanh địa chỉ (hoặc cấp quyền Bluetooth cho Chrome trong cài đặt hệ điều hành).',
+      bleDiagAdapterOff: 'Không phát hiện bộ phát Bluetooth hoặc Bluetooth trên máy đang tắt. Hãy bật Bluetooth rồi thử quét lại.',
+      bleDiagLinuxHint: 'Trên Linux, nếu bấm quét báo tắt, hãy bật chrome://flags/#enable-web-bluetooth rồi khởi động lại trình duyệt.',
+      bleDiagBrave: 'Trình duyệt Brave tắt Web Bluetooth mặc định để bảo vệ quyền riêng tư. Hãy bật lại trong brave://flags hoặc dùng Google Chrome / Edge.',
+      bleDiagFirefox: 'Firefox chưa hỗ trợ Web Bluetooth API. Vui lòng mở trang này bằng Google Chrome hoặc Microsoft Edge.',
+      bleDiagSafari: 'Safari chưa hỗ trợ Web Bluetooth API. Vui lòng mở trang này bằng Google Chrome hoặc Microsoft Edge.',
+      bleDiagIOS: 'Apple hạn chế Web Bluetooth trên mọi trình duyệt iOS/iPadOS (Safari & Chrome iOS). Bạn có thể dùng trình duyệt Bluefy trên iOS hoặc Chrome trên Android/Desktop.',
+      bleDiagIframe: 'Trang đang chạy trong khung nhúng (iframe) nên quyền Bluetooth có thể bị chặn. Hãy mở trực tiếp URL trong tab mới.',
+      bleDiagInsecure: 'Web Bluetooth yêu cầu kết nối bảo mật HTTPS hoặc localhost.',
+      bleGattConnected: 'Đã kết nối GATT',
+      bleGattUartReady: 'Hỗ trợ truyền tin BLE UART',
+      bleGattAdvertisingOnly: 'Đã nhận diện qua quảng bá BLE',
+      emptyRadarHint: 'Chưa có thiết bị nào. Nhấn "Quét BLE thật" để tìm các thiết bị Bluetooth ở gần.',
     },
     devices: {
       title: 'Danh bạ thiết bị BLE',
@@ -670,16 +700,31 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       allowRelay: 'Trusted relay',
       sourceLabel: 'Discovery source',
       sourceBle: 'Real Web Bluetooth',
-      sourceTab: 'Live browser tab',
-      sourceSim: 'Simulated mesh node',
-      multiTabTip: 'Tip: Open Sóng in a second browser tab to discover and exchange real AES-256-GCM encrypted messages offline.',
+      sourceTab: 'Same-profile tab',
+      sourceSim: 'Manual entry',
+      multiTabTip: 'Tip: Open a second tab in the same browser profile to exchange real AES-256-GCM encrypted messages offline.',
       directCount: 'Direct',
       meshCount: 'Relayed',
       offlineCount: 'Offline',
       queuedCount: 'Queued',
-      bleNotSupported: 'Web Bluetooth API is unavailable in this browser or iframe. Open in Chrome/Edge directly, or open 2 tabs for live offline P2P.',
+      bleNotSupported: 'Web Bluetooth API is not exposed in this browser. Please use Google Chrome, Microsoft Edge, or Opera on Desktop/Android.',
       bleScanSuccess: 'Paired BLE device',
       bleScanCancelled: 'Bluetooth scan cancelled.',
+      bleDiagReady: 'Web Bluetooth is ready to scan nearby hardware.',
+      bleDiagGloballyDisabled: 'Web Bluetooth is globally disabled in Chromium (default on Linux). Open chrome://flags/#enable-web-bluetooth → set Enabled → Relaunch.',
+      bleDiagPermissionBlocked: 'Bluetooth permission was blocked. Allow Bluetooth in site settings or grant OS Bluetooth access to Chrome.',
+      bleDiagAdapterOff: 'No Bluetooth adapter detected or OS Bluetooth is switched off. Turn on Bluetooth and try again.',
+      bleDiagLinuxHint: 'On Linux Chrome, enable chrome://flags/#enable-web-bluetooth and relaunch if scanning is disabled.',
+      bleDiagBrave: 'Brave disables Web Bluetooth by default for privacy. Switch to Google Chrome or Edge to scan real BLE devices.',
+      bleDiagFirefox: 'Firefox does not implement the Web Bluetooth API. Please open this page in Chrome or Edge.',
+      bleDiagSafari: 'Safari does not implement the Web Bluetooth API. Please open this page in Chrome or Edge.',
+      bleDiagIOS: 'iOS/iPadOS blocks Web Bluetooth in Safari and Chrome. Use Bluefy on iOS or Chrome on Android/Desktop.',
+      bleDiagIframe: 'Running inside an embedded frame may block Bluetooth. Open the HTTPS URL directly in a top-level tab.',
+      bleDiagInsecure: 'Web Bluetooth requires HTTPS or localhost.',
+      bleGattConnected: 'GATT connected',
+      bleGattUartReady: 'BLE UART messaging active',
+      bleGattAdvertisingOnly: 'Paired via BLE advertising',
+      emptyRadarHint: 'No devices yet. Click "Scan real BLE" to discover nearby Bluetooth hardware.',
     },
     devices: {
       title: 'BLE Device Registry',
@@ -947,16 +992,31 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       allowRelay: '信頼済み中継',
       sourceLabel: '検出元',
       sourceBle: '実機 Web Bluetooth',
-      sourceTab: 'ブラウザ別タブ',
-      sourceSim: 'シミュレーションノード',
-      multiTabTip: 'ヒント: 別のブラウザタブで Sóng を開くと、オフラインで暗号化通信を直接テストできます。',
+      sourceTab: '同一プロファイルタブ',
+      sourceSim: '手動登録',
+      multiTabTip: 'ヒント: 同じブラウザプロファイルでもう1つタブを開くと、オフラインで暗号化通信を直接テストできます。',
       directCount: '直接',
       meshCount: '中継',
       offlineCount: '圏外',
       queuedCount: '待機中',
-      bleNotSupported: 'このブラウザまたはフレームでは Web Bluetooth API が利用できません。Chrome/Edge で直接開くか、2つのタブでテストしてください。',
+      bleNotSupported: 'このブラウザは Web Bluetooth API に対応していません。Desktop / Android の Chrome または Edge をご利用ください。',
       bleScanSuccess: 'BLE デバイスを登録しました',
       bleScanCancelled: 'スキャンをキャンセルしました。',
+      bleDiagReady: 'Web Bluetooth で実機スキャン可能です。',
+      bleDiagGloballyDisabled: 'Chrome で Web Bluetooth が無効です（Linux では既定で無効）。chrome://flags/#enable-web-bluetooth を Enabled にして再起動してください。',
+      bleDiagPermissionBlocked: 'Bluetooth 権限がブロックされています。サイト設定または OS の Bluetooth 権限を確認してください。',
+      bleDiagAdapterOff: 'Bluetooth アダプタが見つからないか電源がオフです。オンにして再試行してください。',
+      bleDiagLinuxHint: 'Linux 版 Chrome では chrome://flags/#enable-web-bluetooth の有効化が必要な場合があります。',
+      bleDiagBrave: 'Brave はプライバシー保護のため Web Bluetooth を既定で無効にしています。Chrome または Edge をお使いください。',
+      bleDiagFirefox: 'Firefox は Web Bluetooth API に未対応です。Chrome または Edge をご利用ください。',
+      bleDiagSafari: 'Safari は Web Bluetooth API に未対応です。Chrome または Edge をご利用ください。',
+      bleDiagIOS: 'iOS/iPadOS では Web Bluetooth が制限されています。Android または PC の Chrome をご利用ください。',
+      bleDiagIframe: 'iframe 内では Bluetooth が制限される場合があります。新しいタブで直接開いてください。',
+      bleDiagInsecure: 'Web Bluetooth には HTTPS または localhost が必要です。',
+      bleGattConnected: 'GATT 接続済み',
+      bleGattUartReady: 'BLE UART 送受信対応',
+      bleGattAdvertisingOnly: 'BLE アドバタイズで検出',
+      emptyRadarHint: 'デバイスがまだありません。「実機 BLE スキャン」を押して周囲の機器を検出してください。',
     },
     devices: {
       title: 'BLE デバイス一覧',
