@@ -1,6 +1,9 @@
 import {
+  AlertTriangle,
   Bluetooth,
   BluetoothOff,
+  Cloud,
+  Link2,
   Lock,
   MessageSquare,
   Moon,
@@ -10,6 +13,7 @@ import {
   Settings,
   Smartphone,
   Sun,
+  Wifi,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
 import {
@@ -42,6 +46,7 @@ interface SidebarProps {
   biometricEnabled: boolean;
   onLockNow: () => void;
   onScanBle: () => void;
+  onOpenP2PModal: (tab?: 'firebase' | 'webrtc') => void;
   scanningBle: boolean;
   pendingSyncCount: number;
   isOnline: boolean;
@@ -93,6 +98,7 @@ export function Sidebar({
   biometricEnabled,
   onLockNow,
   onScanBle,
+  onOpenP2PModal,
   scanningBle,
   pendingSyncCount,
   isOnline,
@@ -157,8 +163,8 @@ export function Sidebar({
     <aside
       className={`flex flex-col h-full bg-white dark:bg-[#111827] border-r border-slate-200 dark:border-slate-800 ${className}`}
     >
-      {/* Top brand bar — clean single wordmark + primary scan action */}
-      <div className="flex items-center justify-between gap-4 px-5 h-16 border-b border-slate-200 dark:border-slate-800 shrink-0">
+      {/* Top brand bar — clean single wordmark + P2P & BLE actions */}
+      <div className="flex items-center justify-between gap-2 px-4 h-16 border-b border-slate-200 dark:border-slate-800 shrink-0">
         <button
           type="button"
           onClick={() => onSelectTab('chat')}
@@ -167,15 +173,26 @@ export function Sidebar({
           {t.appName}
         </button>
 
-        <button
-          type="button"
-          onClick={onScanBle}
-          disabled={scanningBle}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0"
-        >
-          <Bluetooth className="w-3.5 h-3.5" />
-          {scanningBle ? t.mesh.scanning : t.sidebar.scanBle}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenP2PModal('firebase')}
+            title={t.sidebar.connectP2P}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            <span>P2P</span>
+          </button>
+          <button
+            type="button"
+            onClick={onScanBle}
+            disabled={scanningBle}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            <Bluetooth className="w-3.5 h-3.5" />
+            <span>{scanningBle ? t.mesh.scanning : t.sidebar.scanBle}</span>
+          </button>
+        </div>
       </div>
 
       {/* Primary Workspace Navigation Tabs */}
@@ -287,15 +304,25 @@ export function Sidebar({
               {peers.length === 0 ? t.mesh.emptyRadarHint : t.sidebar.noDevicesMatch}
             </p>
             {peers.length === 0 && (
-              <button
-                type="button"
-                onClick={onScanBle}
-                disabled={scanningBle}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap"
-              >
-                <Bluetooth className="w-3.5 h-3.5" />
-                {scanningBle ? t.mesh.scanning : t.mesh.scanRealBle}
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenP2PModal('firebase')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-700 text-white transition-colors whitespace-nowrap"
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  {t.sidebar.connectP2P}
+                </button>
+                <button
+                  type="button"
+                  onClick={onScanBle}
+                  disabled={scanningBle}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap"
+                >
+                  <Bluetooth className="w-3.5 h-3.5" />
+                  {scanningBle ? t.mesh.scanning : t.sidebar.scanBle}
+                </button>
+              </div>
             )}
           </div>
         ) : (
@@ -303,23 +330,65 @@ export function Sidebar({
             const displayName = getPeerDisplayName(peer);
             const lastMsg = latestByPeer.get(peer.id);
             const isSelected = activeTab === 'chat' && selectedPeerId === peer.id;
-            const statusText = !peer.poweredOn
-              ? t.status.poweredOff
-              : peer.connectionState === 'direct'
-                ? `${t.status.direct} · ${peer.distanceMeters}m`
-                : peer.connectionState === 'mesh'
-                  ? `${peer.hopCount} ${peer.hopCount === 1 ? t.status.hop : t.status.hops} · ${t.status.mesh}`
-                  : t.status.outOfRange;
+            const isWebBle = peer.source === 'web-bluetooth';
+            const isFirebase = peer.source === 'firebase-relay';
+            const isWebRtc = peer.source === 'webrtc-p2p';
 
-            const statusColor =
-              peer.connectionState === 'direct'
+            const statusText = isFirebase
+              ? peer.roomStatus === 'active'
+                ? isOnline && !offlineOnlyMode
+                  ? t.chat.firebaseActiveStatus
+                  : t.status.offlineMode
+                : peer.roomStatus === 'closed'
+                  ? t.chat.firebaseClosedStatus
+                  : t.chat.firebaseWaitingStatus
+              : isWebRtc
+                ? peer.webrtcState === 'open'
+                  ? t.chat.webrtcOpenStatus
+                  : peer.webrtcState === 'connecting'
+                    ? t.chat.webrtcConnectingStatus
+                    : t.chat.webrtcClosedStatus
+                : !peer.poweredOn
+                  ? t.status.poweredOff
+                  : isWebBle
+                    ? peer.hasUartService
+                      ? t.chat.uartReadyStatus
+                      : t.chat.noUartShortStatus
+                    : peer.connectionState === 'direct'
+                      ? `${t.status.direct} · ${peer.distanceMeters}m`
+                      : peer.connectionState === 'mesh'
+                        ? `${peer.hopCount} ${peer.hopCount === 1 ? t.status.hop : t.status.hops} · ${t.status.mesh}`
+                        : t.status.outOfRange;
+
+            const statusColor = isFirebase
+              ? peer.roomStatus === 'active' && isOnline && !offlineOnlyMode
                 ? 'text-emerald-700 dark:text-emerald-400'
-                : peer.connectionState === 'mesh'
-                  ? 'text-sky-700 dark:text-sky-400'
-                  : 'text-slate-400 dark:text-slate-500';
+                : peer.roomStatus === 'closed'
+                  ? 'text-slate-400 dark:text-slate-500'
+                  : 'text-amber-700 dark:text-amber-400'
+              : isWebRtc
+                ? peer.webrtcState === 'open'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : peer.webrtcState === 'connecting'
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                : !peer.poweredOn
+                  ? 'text-slate-400 dark:text-slate-500'
+                  : isWebBle
+                    ? peer.hasUartService
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                    : peer.connectionState === 'direct'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : peer.connectionState === 'mesh'
+                        ? 'text-sky-700 dark:text-sky-400'
+                        : 'text-slate-400 dark:text-slate-500';
 
             const queuedForPeer = messages.filter(
-              (m) => !m.isBroadcast && m.peerDeviceId === peer.id && m.status === 'queued',
+              (m) =>
+                !m.isBroadcast &&
+                m.peerDeviceId === peer.id &&
+                (m.status === 'queued' || m.status === 'failed'),
             ).length;
 
             return (
@@ -338,11 +407,29 @@ export function Sidebar({
                 >
                   <div
                     className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 mt-0.5 ${
-                      peer.connectionState === 'direct'
-                        ? 'bg-emerald-600/10 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300'
-                        : peer.connectionState === 'mesh'
-                          ? 'bg-sky-600/10 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300'
-                          : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      isFirebase
+                        ? peer.roomStatus === 'active' && isOnline && !offlineOnlyMode
+                          ? 'bg-emerald-600/10 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300'
+                          : peer.roomStatus === 'closed'
+                            ? 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            : 'bg-amber-500/10 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300'
+                        : isWebRtc
+                          ? peer.webrtcState === 'open'
+                            ? 'bg-emerald-600/10 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300'
+                            : peer.webrtcState === 'connecting'
+                              ? 'bg-amber-500/10 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300'
+                              : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                          : !peer.poweredOn
+                            ? 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            : isWebBle
+                              ? peer.hasUartService
+                                ? 'bg-emerald-600/10 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300'
+                                : 'bg-amber-500/10 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300'
+                              : peer.connectionState === 'direct'
+                                ? 'bg-emerald-600/10 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300'
+                                : peer.connectionState === 'mesh'
+                                  ? 'bg-sky-600/10 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300'
+                                  : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                     }`}
                   >
                     {getInitials(displayName)}
@@ -371,13 +458,25 @@ export function Sidebar({
 
                     <div className="flex items-center justify-between gap-2 mt-1">
                       <div className={`flex items-center gap-1.5 text-[11px] truncate tabular-nums ${statusColor}`}>
-                        <SignalBars rssi={peer.rssi} connectionState={peer.connectionState} />
+                        {isFirebase ? (
+                          <Cloud className="w-3 h-3 shrink-0" />
+                        ) : isWebRtc ? (
+                          <Wifi className="w-3 h-3 shrink-0" />
+                        ) : isWebBle ? (
+                          peer.hasUartService ? (
+                            <Bluetooth className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                          )
+                        ) : (
+                          <SignalBars rssi={peer.rssi} connectionState={peer.connectionState} />
+                        )}
                         <span className="truncate">{statusText}</span>
                         {queuedForPeer > 0 && (
                           <>
                             <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                            <span className="text-amber-600 dark:text-amber-400 shrink-0">
-                              {queuedForPeer} {t.status.queued.toLowerCase()}
+                            <span className="text-amber-600 dark:text-amber-400 font-medium shrink-0">
+                              {queuedForPeer} {t.status.notReceivedShort.toLowerCase()}
                             </span>
                           </>
                         )}

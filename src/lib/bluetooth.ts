@@ -1,15 +1,36 @@
 import type { LocalNodeIdentity, PeerDevice } from '../types';
 import { generatePeerFingerprint, sanitizeId } from './crypto';
 
-/** Standard Nordic UART Service (NUS) UUIDs for real BLE text messaging */
-const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-const NUS_RX_CHAR_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // Write to peripheral
-const NUS_TX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // Notifications from peripheral
-/** Common HM-10 / JDY / generic BLE serial UUID */
-const HM10_SERVICE_UUID = '0000ffe0-0000-1000-8000-00805f9b34fb';
-const HM10_CHAR_UUID = '0000ffe1-0000-1000-8000-00805f9b34fb';
+/** Standard BLE UART / serial chat GATT service profiles */
+const UART_PROFILES = [
+  {
+    name: 'Nordic UART (NUS)',
+    service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+    writeChar: '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+    notifyChar: '6e400003-b5a3-f393-e0a9-e50e24dcca9e',
+  },
+  {
+    name: 'HM-10 / JDY Serial',
+    service: '0000ffe0-0000-1000-8000-00805f9b34fb',
+    writeChar: '0000ffe1-0000-1000-8000-00805f9b34fb',
+    notifyChar: '0000ffe1-0000-1000-8000-00805f9b34fb',
+  },
+  {
+    name: 'Generic FFF0 Serial',
+    service: '0000fff0-0000-1000-8000-00805f9b34fb',
+    writeChar: '0000fff2-0000-1000-8000-00805f9b34fb',
+    notifyChar: '0000fff1-0000-1000-8000-00805f9b34fb',
+  },
+  {
+    name: 'Microchip Transparent UART',
+    service: '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+    writeChar: '49535343-8841-43f4-a8d4-ecbe34729bb3',
+    notifyChar: '49535343-1e4d-4bd9-ba61-23c647249616',
+  },
+] as const;
 
 interface GattCharacteristicLike {
+  uuid?: string;
   writeValueWithResponse?: (data: BufferSource) => Promise<void>;
   writeValueWithoutResponse?: (data: BufferSource) => Promise<void>;
   writeValue?: (data: BufferSource) => Promise<void>;
@@ -19,6 +40,7 @@ interface GattCharacteristicLike {
 }
 
 interface GattServiceLike {
+  uuid?: string;
   getCharacteristic: (uuid: string) => Promise<GattCharacteristicLike>;
 }
 
@@ -27,6 +49,7 @@ interface GattServerLike {
   connect: () => Promise<GattServerLike>;
   disconnect: () => void;
   getPrimaryService: (uuid: string) => Promise<GattServiceLike>;
+  getPrimaryServices?: () => Promise<GattServiceLike[]>;
 }
 
 interface WebBluetoothDeviceLike {
@@ -69,10 +92,19 @@ export interface BluetoothDiagnostic {
   code: BluetoothDiagCode;
 }
 
+export interface BleGattCallbacks {
+  onDisconnect?: (peerId: string) => void;
+  onIncomingText?: (peerId: string, text: string) => void;
+}
+
 interface LiveBleSession {
   device: WebBluetoothDeviceLike;
   writeChar: GattCharacteristicLike | null;
   gattConnected: boolean;
+  discoveredServices: string[];
+  uartProfileName: string | null;
+  rxBuffer: string;
+  disconnectBound: boolean;
 }
 
 const liveSessions = new Map<string, LiveBleSession>();
@@ -82,6 +114,33 @@ export function isWebBluetoothSupported(): boolean {
     typeof navigator !== 'undefined' &&
     Boolean((navigator as NavigatorWithBluetooth).bluetooth?.requestDevice)
   );
+}
+
+export function getBleSessionStatus(peerId: string): {
+  hasSession: boolean;
+  gattConnected: boolean;
+  hasUartService: boolean;
+  discoveredServices: string[];
+  uartProfileName: string | null;
+} {
+  const s = liveSessions.get(peerId);
+  if (!s) {
+    return {
+      hasSession: false,
+      gattConnected: false,
+      hasUartService: false,
+      discoveredServices: [],
+      uartProfileName: null,
+    };
+  }
+  const connected = Boolean(s.device.gatt?.connected && s.gattConnected);
+  return {
+    hasSession: true,
+    gattConnected: connected,
+    hasUartService: connected && s.writeChar !== null,
+    discoveredServices: s.discoveredServices,
+    uartProfileName: s.uartProfileName,
+  };
 }
 
 export async function diagnoseWebBluetooth(): Promise<BluetoothDiagnostic> {
@@ -189,7 +248,13 @@ export async function diagnoseWebBluetooth(): Promise<BluetoothDiagnostic> {
 }
 
 export type BleScanResult =
-  | { status: 'ok'; device: PeerDevice; gattConnected: boolean; hasUartService: boolean }
+  | {
+      status: 'ok';
+      device: PeerDevice;
+      gattConnected: boolean;
+      hasUartService: boolean;
+      discoveredServices: string[];
+    }
   | { status: 'cancelled' }
   | {
       status: 'error';
@@ -205,20 +270,42 @@ export type BleScanResult =
 async function attachGattSession(
   peerId: string,
   btDevice: WebBluetoothDeviceLike,
-  onDisconnect?: (peerId: string) => void,
-  onIncomingText?: (peerId: string, text: string) => void,
-): Promise<{ gattConnected: boolean; hasUartService: boolean }> {
+  callbacks?: BleGattCallbacks,
+): Promise<{
+  gattConnected: boolean;
+  hasUartService: boolean;
+  discoveredServices: string[];
+  uartProfileName: string | null;
+}> {
+  const prev = liveSessions.get(peerId);
   let gattConnected = false;
   let writeChar: GattCharacteristicLike | null = null;
+  let uartProfileName: string | null = null;
+  const discoveredSet = new Set<string>();
 
-  btDevice.addEventListener?.('gattserverdisconnected', () => {
-    const existing = liveSessions.get(peerId);
-    if (existing) {
-      existing.gattConnected = false;
-      existing.writeChar = null;
-    }
-    onDisconnect?.(peerId);
-  });
+  const session: LiveBleSession = prev ?? {
+    device: btDevice,
+    writeChar: null,
+    gattConnected: false,
+    discoveredServices: [],
+    uartProfileName: null,
+    rxBuffer: '',
+    disconnectBound: false,
+  };
+  session.device = btDevice;
+
+  if (!session.disconnectBound) {
+    session.disconnectBound = true;
+    btDevice.addEventListener?.('gattserverdisconnected', () => {
+      const current = liveSessions.get(peerId);
+      if (current) {
+        current.gattConnected = false;
+        current.writeChar = null;
+        current.uartProfileName = null;
+      }
+      callbacks?.onDisconnect?.(peerId);
+    });
+  }
 
   if (btDevice.gatt) {
     try {
@@ -226,55 +313,100 @@ async function attachGattSession(
         ? btDevice.gatt
         : await Promise.race([
             btDevice.gatt.connect(),
-            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
           ]);
       gattConnected = Boolean(server?.connected);
 
       if (gattConnected) {
-        // Try Nordic UART Service first, then HM-10 serial service
-        try {
-          const nus = await server.getPrimaryService(NUS_SERVICE_UUID);
-          writeChar = await nus.getCharacteristic(NUS_RX_CHAR_UUID);
-          const txChar = await nus.getCharacteristic(NUS_TX_CHAR_UUID);
-          if (txChar.startNotifications && onIncomingText) {
-            await txChar.startNotifications();
-            txChar.addEventListener?.('characteristicvaluechanged', (evt) => {
-              const target = evt.target as GattCharacteristicLike | null;
-              if (!target?.value) return;
-              const decoded = new TextDecoder().decode(target.value.buffer);
-              if (decoded.trim()) onIncomingText(peerId, decoded);
-            });
-          }
-        } catch {
+        // List any exposed primary services for transparent debugging in the info drawer
+        if (typeof server.getPrimaryServices === 'function') {
           try {
-            const hm10 = await server.getPrimaryService(HM10_SERVICE_UUID);
-            writeChar = await hm10.getCharacteristic(HM10_CHAR_UUID);
-            if (writeChar.startNotifications && onIncomingText) {
-              await writeChar.startNotifications();
-              writeChar.addEventListener?.('characteristicvaluechanged', (evt) => {
-                const target = evt.target as GattCharacteristicLike | null;
-                if (!target?.value) return;
-                const decoded = new TextDecoder().decode(target.value.buffer);
-                if (decoded.trim()) onIncomingText(peerId, decoded);
-              });
+            const list = await server.getPrimaryServices();
+            for (const svc of list) {
+              if (svc.uuid) discoveredSet.add(svc.uuid.toLowerCase());
             }
           } catch {
-            // Peripheral does not expose UART chat service — still paired & tracked by unique ID
+            // Some browsers only allow querying explicitly requested optionalServices
+          }
+        }
+
+        // Probe known writable BLE UART profiles
+        for (const profile of UART_PROFILES) {
+          try {
+            const svc = await server.getPrimaryService(profile.service);
+            discoveredSet.add(profile.service);
+            const wChar = await svc.getCharacteristic(profile.writeChar);
+            writeChar = wChar;
+            uartProfileName = profile.name;
+
+            try {
+              const nChar =
+                profile.notifyChar === profile.writeChar
+                  ? wChar
+                  : await svc.getCharacteristic(profile.notifyChar);
+              if (nChar.startNotifications && callbacks?.onIncomingText) {
+                await nChar.startNotifications();
+                const decoder = new TextDecoder();
+                nChar.addEventListener?.('characteristicvaluechanged', (evt) => {
+                  const target = evt.target as GattCharacteristicLike | null;
+                  if (!target?.value) return;
+                  const chunk = decoder.decode(
+                    new Uint8Array(
+                      target.value.buffer,
+                      target.value.byteOffset,
+                      target.value.byteLength,
+                    ),
+                    { stream: true },
+                  );
+                  session.rxBuffer += chunk;
+                  if (session.rxBuffer.includes('\n')) {
+                    const lines = session.rxBuffer.split('\n');
+                    session.rxBuffer = lines.pop() ?? '';
+                    for (const line of lines) {
+                      const trimmed = line.trim();
+                      if (trimmed) callbacks.onIncomingText?.(peerId, trimmed);
+                    }
+                  } else if (session.rxBuffer.length > 0 && chunk.length < 20) {
+                    const msg = session.rxBuffer.trim();
+                    session.rxBuffer = '';
+                    if (msg) callbacks.onIncomingText?.(peerId, msg);
+                  }
+                });
+              }
+            } catch {
+              // Write-only UART still usable
+            }
+            break;
+          } catch {
+            // Try next profile
           }
         }
       }
     } catch {
-      // Many consumer BLE peripherals reject browser GATT connections but remain discovered
+      // Peripheral rejected GATT or timed out
     }
   }
 
-  liveSessions.set(peerId, { device: btDevice, writeChar, gattConnected });
-  return { gattConnected, hasUartService: writeChar !== null };
+  const discoveredServices = Array.from(discoveredSet);
+  session.gattConnected = gattConnected;
+  session.writeChar = writeChar;
+  session.discoveredServices = discoveredServices;
+  session.uartProfileName = uartProfileName;
+  liveSessions.set(peerId, session);
+
+  return {
+    gattConnected,
+    hasUartService: writeChar !== null,
+    discoveredServices,
+    uartProfileName,
+  };
 }
 
 function buildPeerFromBluetoothDevice(
   btDevice: WebBluetoothDeviceLike,
-  connected: boolean,
+  gattConnected: boolean,
+  hasUartService: boolean,
+  discoveredServices: string[],
   existingIndex = 0,
 ): PeerDevice {
   const uniqueRawId = btDevice.id || `ble_${Date.now()}`;
@@ -283,7 +415,7 @@ function buildPeerFromBluetoothDevice(
   const rawName = (btDevice.name?.trim() || `BLE-${safeId.slice(-6).toUpperCase()}`).slice(0, 80);
 
   const angle = (existingIndex * 1.45 + Math.random() * 0.6) % (Math.PI * 2);
-  const radius = connected ? 7 + Math.random() * 6 : 12 + Math.random() * 8;
+  const radius = hasUartService ? 9 : gattConnected ? 13 : 16;
 
   return {
     id: safeId,
@@ -297,23 +429,25 @@ function buildPeerFromBluetoothDevice(
     x: Number((Math.cos(angle) * radius).toFixed(1)),
     y: Number((Math.sin(angle) * radius).toFixed(1)),
     poweredOn: true,
-    rssi: connected ? -54 : -64,
-    distanceMeters: Number(radius.toFixed(1)),
+    rssi: hasUartService ? -54 : -64,
+    distanceMeters: radius,
     connectionState: 'direct',
     hopCount: 1,
     routePath: [],
     routeIds: [],
     lastSeenAt: Date.now(),
     unreadCount: 0,
+    gattConnected,
+    hasUartService,
+    discoveredServices,
     syncedToCloud: false,
     dirtySync: true,
   };
 }
 
-export async function scanRealBluetoothDevice(callbacks?: {
-  onDisconnect?: (peerId: string) => void;
-  onIncomingText?: (peerId: string, text: string) => void;
-}): Promise<BleScanResult> {
+export async function scanRealBluetoothDevice(
+  callbacks?: BleGattCallbacks,
+): Promise<BleScanResult> {
   const nav = navigator as NavigatorWithBluetooth;
   if (!nav.bluetooth?.requestDevice) {
     return {
@@ -329,24 +463,29 @@ export async function scanRealBluetoothDevice(callbacks?: {
       optionalServices: [
         'battery_service',
         'device_information',
-        NUS_SERVICE_UUID,
-        HM10_SERVICE_UUID,
+        ...UART_PROFILES.map((p) => p.service),
       ],
     });
 
-    const peer = buildPeerFromBluetoothDevice(btDevice, false, liveSessions.size);
-    const { gattConnected, hasUartService } = await attachGattSession(
-      peer.id,
+    const tempPeer = buildPeerFromBluetoothDevice(btDevice, false, false, [], liveSessions.size);
+    const { gattConnected, hasUartService, discoveredServices } = await attachGattSession(
+      tempPeer.id,
       btDevice,
-      callbacks?.onDisconnect,
-      callbacks?.onIncomingText,
+      callbacks,
     );
 
-    if (gattConnected) {
-      peer.rssi = -52;
-    }
+    tempPeer.gattConnected = gattConnected;
+    tempPeer.hasUartService = hasUartService;
+    tempPeer.discoveredServices = discoveredServices;
+    tempPeer.rssi = hasUartService ? -52 : gattConnected ? -60 : -68;
 
-    return { status: 'ok', device: peer, gattConnected, hasUartService };
+    return {
+      status: 'ok',
+      device: tempPeer,
+      gattConnected,
+      hasUartService,
+      discoveredServices,
+    };
   } catch (err) {
     const name = err instanceof Error ? err.name : 'Error';
     const message = err instanceof Error ? err.message : String(err);
@@ -405,11 +544,32 @@ export async function scanRealBluetoothDevice(callbacks?: {
   }
 }
 
+export async function reconnectRealBleDevice(
+  peerId: string,
+  callbacks?: BleGattCallbacks,
+): Promise<{
+  ok: boolean;
+  gattConnected: boolean;
+  hasUartService: boolean;
+  discoveredServices: string[];
+}> {
+  const session = liveSessions.get(peerId);
+  if (!session) {
+    return { ok: false, gattConnected: false, hasUartService: false, discoveredServices: [] };
+  }
+  const result = await attachGattSession(peerId, session.device, callbacks);
+  return {
+    ok: result.gattConnected,
+    gattConnected: result.gattConnected,
+    hasUartService: result.hasUartService,
+    discoveredServices: result.discoveredServices,
+  };
+}
+
 /** Restores previously authorized real BLE devices when browser supports bluetooth.getDevices() */
-export async function getPreviouslyPairedBluetoothDevices(callbacks?: {
-  onDisconnect?: (peerId: string) => void;
-  onIncomingText?: (peerId: string, text: string) => void;
-}): Promise<PeerDevice[]> {
+export async function getPreviouslyPairedBluetoothDevices(
+  callbacks?: BleGattCallbacks,
+): Promise<PeerDevice[]> {
   const nav = navigator as NavigatorWithBluetooth;
   if (!nav.bluetooth?.getDevices) return [];
   try {
@@ -417,7 +577,7 @@ export async function getPreviouslyPairedBluetoothDevices(callbacks?: {
     const peers: PeerDevice[] = [];
     for (let i = 0; i < devices.length; i++) {
       const bt = devices[i];
-      const peer = buildPeerFromBluetoothDevice(bt, Boolean(bt.gatt?.connected), i);
+      const peer = buildPeerFromBluetoothDevice(bt, Boolean(bt.gatt?.connected), false, [], i);
       bt.addEventListener?.('gattserverdisconnected', () => {
         callbacks?.onDisconnect?.(peer.id);
       });
@@ -425,6 +585,10 @@ export async function getPreviouslyPairedBluetoothDevices(callbacks?: {
         device: bt,
         writeChar: null,
         gattConnected: Boolean(bt.gatt?.connected),
+        discoveredServices: [],
+        uartProfileName: null,
+        rxBuffer: '',
+        disconnectBound: true,
       });
       peers.push(peer);
     }
@@ -434,26 +598,69 @@ export async function getPreviouslyPairedBluetoothDevices(callbacks?: {
   }
 }
 
-/** Sends a UTF-8 packet chunked to BLE 20-byte MTU if the paired real BLE device exposes UART GATT */
-export async function sendViaRealBleGatt(peerId: string, payload: string): Promise<boolean> {
-  const session = liveSessions.get(peerId);
-  if (!session?.writeChar) return false;
+export type BleWriteResult =
+  | { ok: true }
+  | { ok: false; reason: 'no-session' | 'no-uart-service' | 'write-failed'; detail?: string };
+
+/** Sends a UTF-8 packet chunked to BLE 20-byte MTU over an active GATT UART characteristic */
+export async function sendViaRealBleGatt(
+  peerId: string,
+  payload: string,
+  callbacks?: BleGattCallbacks,
+): Promise<BleWriteResult> {
+  let session = liveSessions.get(peerId);
+  if (!session) {
+    return { ok: false, reason: 'no-session' };
+  }
+
+  // Try reconnecting once if GATT dropped
+  if (!session.device.gatt?.connected) {
+    await attachGattSession(peerId, session.device, callbacks);
+    session = liveSessions.get(peerId);
+  }
+
+  if (!session?.writeChar) {
+    return { ok: false, reason: 'no-uart-service' };
+  }
+
   try {
-    const bytes = new TextEncoder().encode(payload);
+    const bytes = new TextEncoder().encode(payload.endsWith('\n') ? payload : `${payload}\n`);
     const MTU = 20;
     for (let offset = 0; offset < bytes.length; offset += MTU) {
       const chunk = bytes.slice(offset, offset + MTU);
-      if (session.writeChar.writeValueWithoutResponse) {
+      if (session.writeChar.writeValueWithResponse) {
+        try {
+          await session.writeChar.writeValueWithResponse(chunk);
+        } catch (respErr) {
+          const msg = respErr instanceof Error ? respErr.message.toLowerCase() : '';
+          const name = respErr instanceof Error ? respErr.name : '';
+          if (
+            session.writeChar.writeValueWithoutResponse &&
+            (name === 'NotSupportedError' || msg.includes('not support'))
+          ) {
+            await session.writeChar.writeValueWithoutResponse(chunk);
+          } else {
+            throw respErr;
+          }
+        }
+      } else if (session.writeChar.writeValueWithoutResponse) {
         await session.writeChar.writeValueWithoutResponse(chunk);
-      } else if (session.writeChar.writeValueWithResponse) {
-        await session.writeChar.writeValueWithResponse(chunk);
       } else if (session.writeChar.writeValue) {
         await session.writeChar.writeValue(chunk);
+      } else {
+        return { ok: false, reason: 'no-uart-service' };
+      }
+      if (offset + MTU < bytes.length) {
+        await new Promise((r) => setTimeout(r, 15));
       }
     }
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'write-failed',
+      detail: err instanceof Error ? err.message : String(err),
+    };
   }
 }
 
@@ -496,6 +703,18 @@ export type MeshBusPacket =
       keyFingerprint: string;
       routePath: string[];
       sentAt: number;
+    }
+  | {
+      type: 'ACK';
+      messageId: string;
+      fromId: string;
+      toId: string;
+      receivedAt: number;
+    }
+  | {
+      type: 'BYE';
+      fromId: string;
+      sentAt: number;
     };
 
 export class MeshBroadcastBus {
@@ -535,7 +754,32 @@ export class MeshBroadcastBus {
     this.channel.postMessage({ type: 'MSG', ...packet });
   }
 
+  sendAck(messageId: string, toId: string) {
+    if (!this.channel) return;
+    this.channel.postMessage({
+      type: 'ACK',
+      messageId,
+      fromId: this.localId,
+      toId,
+      receivedAt: Date.now(),
+    });
+  }
+
+  sendBye() {
+    if (!this.channel) return;
+    try {
+      this.channel.postMessage({
+        type: 'BYE',
+        fromId: this.localId,
+        sentAt: Date.now(),
+      });
+    } catch {
+      // Ignore if channel already closed during unload
+    }
+  }
+
   close() {
+    this.sendBye();
     this.channel?.close();
     this.channel = null;
   }

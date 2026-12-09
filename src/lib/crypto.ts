@@ -146,6 +146,75 @@ export async function deriveUserSyncSecretB64(uid: string): Promise<string> {
   return bytesToBase64(new Uint8Array(bits));
 }
 
+/**
+ * Generates an unguessable 10-character uppercase alphanumeric room code
+ * (32^10 ≈ 1.1 × 10^15 combinations, avoiding ambiguous characters 0/O/1/I).
+ */
+export function generateRoomCode(length = 10): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+/**
+ * Derives a shared 256-bit AES-GCM key between two distinct devices using
+ * real Web Crypto ECDH P-256 + HKDF-SHA256. The derived secret never leaves either device.
+ */
+export async function deriveEcdhSharedSecretB64(
+  localPrivateKeyJwk: JsonWebKey,
+  remotePublicKeyX: string,
+  remotePublicKeyY: string,
+  contextLabel = 'song-e2ee-chat-v1',
+): Promise<string> {
+  const localPrivKey = await crypto.subtle.importKey(
+    'jwk',
+    { ...localPrivateKeyJwk, kty: 'EC', crv: 'P-256', ext: true },
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    ['deriveBits'],
+  );
+
+  const remotePubKey = await crypto.subtle.importKey(
+    'jwk',
+    {
+      kty: 'EC',
+      crv: 'P-256',
+      x: remotePublicKeyX,
+      y: remotePublicKeyY,
+      ext: true,
+    },
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    [],
+  );
+
+  const sharedBits = await crypto.subtle.deriveBits(
+    { name: 'ECDH', public: remotePubKey },
+    localPrivKey,
+    256,
+  );
+
+  const enc = new TextEncoder();
+  const hkdfKey = await crypto.subtle.importKey('raw', sharedBits, 'HKDF', false, ['deriveBits']);
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: toArrayBuffer(enc.encode('song-ecdh-p256-hkdf-salt-2026')),
+      info: toArrayBuffer(enc.encode(contextLabel)),
+    },
+    hkdfKey,
+    256,
+  );
+
+  return bytesToBase64(new Uint8Array(derived));
+}
+
 export async function encryptAesGcm(
   plaintext: string,
   secretB64: string,

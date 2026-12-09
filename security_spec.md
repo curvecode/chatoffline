@@ -22,3 +22,15 @@
 10. **Terminal State Reversion**: Update `/users/u1/messages/m1` where `existing().status == 'synced'` back to `'queued'` -> `PERMISSION_DENIED`.
 11. **Unbounded Array / Value Poisoning**: Create `/users/u1/messages/m1` with `routePath` containing 15 items or `routePath[0]` as integer -> `PERMISSION_DENIED`.
 12. **PII Blanket Read & Wrong Private Doc ID**: `u2` calls `get` on `/users/u1/private/info`, or `u1` creates `/users/u1/private/other` -> `PERMISSION_DENIED`.
+
+
+---
+
+## Addendum: Pairwise E2EE LiveRoom & LiveRoomMessage Security Invariants
+
+1. **No Room Enumeration (`allow list: if false`)**: `/rooms` disables `list` queries. Only verified users holding the exact 10-character room code (`32^10 ≈ 1.1e15` entropy) can `get` a `waiting` room to join.
+2. **Instant Third-Party Lockout**: Once `guestUid` joins (`status: 'active'`), non-participants are blocked from reading or writing `/rooms/{roomId}` and `/rooms/{roomId}/messages/{messageId}`.
+3. **Immutable Public Keys on Join**: Joining enforces `affectedKeys().hasOnly(['guestUid', 'guestDeviceId', 'guestName', 'guestPubX', 'guestPubY', 'guestFingerprint', 'status', 'updatedAt'])` and `isValidId(incoming().guestDeviceId)`, blocking creator key substitution.
+4. **Master Gate + Bounded Participant Array**: `/rooms/{roomId}/messages` requires `participants.size() == 2` matching `[room.creatorUid, room.guestUid]` on `create`, and checks `request.auth.uid in existing().participants && isRoomParticipant(roomId)` on `get`/`list`.
+5. **Terminal Receipt ACK Lock**: Messages enter with `status: 'sent'` and `receivedAtMs == 0`. Only `existing().recipientUid == request.auth.uid` can transition `sent -> received` (terminal lock; cannot regress or alter `ciphertext`/`iv`).
+6. **Zero Plaintext / Zero PII**: Only non-PII display names, ECDH P-256 public key coordinates `(x, y)`, and AES-256-GCM `(ciphertext, iv)` are written.

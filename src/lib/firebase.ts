@@ -305,7 +305,15 @@ export async function pushSyncToFirestore(
   }
 
   const syncedMessageIds: string[] = [];
-  const messagesToPush = messages.filter((m) => !m.syncedToCloud && m.status !== 'queued').slice(0, 60);
+  const messagesToPush = messages
+    .filter(
+      (m) =>
+        !m.syncedToCloud &&
+        m.status !== 'queued' &&
+        m.status !== 'relaying' &&
+        m.status !== 'failed',
+    )
+    .slice(0, 60);
 
   for (const msg of messagesToPush) {
     const messageId = sanitizeId(msg.id, 'msg');

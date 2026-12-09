@@ -37,6 +37,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]{6,16}$');
+    }
+
     function isValidMac(addr) {
       return addr is string && addr.size() == 17 && addr.matches('^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$');
     }
@@ -44,6 +48,21 @@ service cloud.firestore {
     function hasValidParentUser(userId) {
       return exists(/databases/$(database)/documents/users/$(userId)) &&
         get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    function isRoomParticipant(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)) && (
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.creatorUid == request.auth.uid ||
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.guestUid == request.auth.uid
+      );
+    }
+
+    function isActiveRoomParticipant(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'active' && (
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.creatorUid == request.auth.uid ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.guestUid == request.auth.uid
+        );
     }
 
     // Entity Validation Blueprints (Anti-Update-Gap)
@@ -112,7 +131,7 @@ service cloud.firestore {
         data.deviceAddress is string && data.deviceAddress.size() >= 1 && data.deviceAddress.size() <= 64 &&
         data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 80 &&
         data.alias is string && data.alias.size() <= 80 &&
-        data.source is string && data.source in ['web-bluetooth', 'broadcast-channel', 'mesh-sim'] &&
+        data.source is string && data.source in ['web-bluetooth', 'broadcast-channel', 'firebase-relay', 'webrtc-p2p', 'mesh-sim'] &&
         data.trustedRelay is bool &&
         data.keyFingerprint is string && data.keyFingerprint.size() >= 16 && data.keyFingerprint.size() <= 64 &&
         data.lastRssi is number && data.lastRssi >= -120 && data.lastRssi <= 0 &&
@@ -152,11 +171,92 @@ service cloud.firestore {
         data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 64 &&
         data.keyFingerprint is string && data.keyFingerprint.size() >= 16 && data.keyFingerprint.size() <= 64 &&
         data.isBroadcast is bool &&
-        data.transport is string && data.transport in ['ble-direct', 'ble-mesh', 'broadcast-channel', 'cloud-sync'] &&
+        data.transport is string && data.transport in ['ble-direct', 'ble-mesh', 'broadcast-channel', 'firebase-relay', 'webrtc-p2p', 'cloud-sync'] &&
         data.hopCount is int && data.hopCount >= 0 && data.hopCount <= 10 &&
         isValidRoutePath(data.routePath) &&
         data.status is string && data.status in ['queued', 'relaying', 'delivered', 'synced', 'failed'] &&
         data.sentAtMs is number && data.sentAtMs >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLiveRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'roomCode',
+          'creatorUid', 'creatorDeviceId', 'creatorName',
+          'creatorPubX', 'creatorPubY', 'creatorFingerprint',
+          'guestUid', 'guestDeviceId', 'guestName',
+          'guestPubX', 'guestPubY', 'guestFingerprint',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'roomCode',
+          'creatorUid', 'creatorDeviceId', 'creatorName',
+          'creatorPubX', 'creatorPubY', 'creatorFingerprint',
+          'guestUid', 'guestDeviceId', 'guestName',
+          'guestPubX', 'guestPubY', 'guestFingerprint',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.roomId is string && isValidId(data.roomId) && data.roomId.size() >= 6 && data.roomId == roomId &&
+        isValidRoomCode(data.roomCode) &&
+        data.creatorUid is string && isValidId(data.creatorUid) &&
+        data.creatorDeviceId is string && isValidId(data.creatorDeviceId) &&
+        data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+        data.creatorPubX is string && data.creatorPubX.size() >= 16 && data.creatorPubX.size() <= 128 &&
+        data.creatorPubY is string && data.creatorPubY.size() >= 16 && data.creatorPubY.size() <= 128 &&
+        data.creatorFingerprint is string && data.creatorFingerprint.size() >= 16 && data.creatorFingerprint.size() <= 64 &&
+        data.guestUid is string && data.guestUid.size() <= 128 &&
+        data.guestDeviceId is string && data.guestDeviceId.size() <= 128 &&
+        data.guestName is string && data.guestName.size() <= 80 &&
+        data.guestPubX is string && data.guestPubX.size() <= 128 &&
+        data.guestPubY is string && data.guestPubY.size() <= 128 &&
+        data.guestFingerprint is string && data.guestFingerprint.size() <= 64 &&
+        data.status is string && data.status in ['waiting', 'active', 'closed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParticipantsPair(parts, roomId) {
+      return parts is list &&
+        parts.size() == 2 &&
+        parts[0] is string && isValidId(parts[0]) &&
+        parts[1] is string && isValidId(parts[1]) &&
+        parts[0] == get(/databases/$(database)/documents/rooms/$(roomId)).data.creatorUid &&
+        parts[1] == get(/databases/$(database)/documents/rooms/$(roomId)).data.guestUid;
+    }
+
+    function isValidLiveRoomMessage(data, roomId, messageId) {
+      return data.keys().hasAll([
+          'roomId', 'messageId',
+          'senderUid', 'senderDeviceId', 'senderName',
+          'recipientUid', 'participants',
+          'ciphertext', 'iv', 'keyFingerprint',
+          'status', 'sentAtMs', 'receivedAtMs',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'messageId',
+          'senderUid', 'senderDeviceId', 'senderName',
+          'recipientUid', 'participants',
+          'ciphertext', 'iv', 'keyFingerprint',
+          'status', 'sentAtMs', 'receivedAtMs',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.roomId is string && isValidId(data.roomId) && data.roomId.size() >= 6 && data.roomId == roomId &&
+        data.messageId is string && isValidId(data.messageId) && data.messageId == messageId &&
+        data.senderUid is string && isValidId(data.senderUid) &&
+        data.senderDeviceId is string && isValidId(data.senderDeviceId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.recipientUid is string && isValidId(data.recipientUid) &&
+        data.participants is list && data.participants.size() == 2 &&
+        data.participants[0] is string && isValidId(data.participants[0]) &&
+        data.participants[1] is string && isValidId(data.participants[1]) &&
+        data.ciphertext is string && data.ciphertext.size() >= 4 && data.ciphertext.size() <= 8192 &&
+        data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 64 &&
+        data.keyFingerprint is string && data.keyFingerprint.size() >= 16 && data.keyFingerprint.size() <= 64 &&
+        data.status is string && data.status in ['sent', 'received'] &&
+        data.sentAtMs is number && data.sentAtMs >= 0 &&
+        data.receivedAtMs is number && data.receivedAtMs >= 0 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -310,6 +410,129 @@ service cloud.firestore {
 
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(messageId) &&
           existing().ownerId == request.auth.uid && hasValidParentUser(userId);
+      }
+    }
+
+    // /rooms/{roomId} — Pairwise E2EE relay rooms (no PII, ECDH P-256 public keys only)
+    match /rooms/{roomId} {
+      // Exact roomId lookup only (no list scraping). Open only to participants or a verified user holding the invite code while waiting.
+      allow get: if isVerified() && isValidId(roomId) && (
+        existing().creatorUid == request.auth.uid ||
+        existing().guestUid == request.auth.uid ||
+        (existing().status == 'waiting' && existing().guestUid == '')
+      );
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        isValidId(roomId) &&
+        isValidLiveRoom(incoming(), roomId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().guestUid == '' &&
+        incoming().guestDeviceId == '' &&
+        incoming().guestName == '' &&
+        incoming().guestPubX == '' &&
+        incoming().guestPubY == '' &&
+        incoming().guestFingerprint == '' &&
+        incoming().status == 'waiting' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(roomId) &&
+        isValidLiveRoom(incoming(), roomId) &&
+        incoming().roomId == existing().roomId &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().creatorDeviceId == existing().creatorDeviceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        // Terminal state lock: closed rooms cannot be reopened
+        existing().status != 'closed' && (
+          // Action: Guest joins a waiting room and publishes ECDH P-256 public key
+          (
+            existing().status == 'waiting' &&
+            existing().guestUid == '' &&
+            incoming().guestUid == request.auth.uid &&
+            isValidId(incoming().guestDeviceId) &&
+            incoming().guestName.size() >= 1 &&
+            incoming().guestPubX.size() >= 16 &&
+            incoming().guestPubY.size() >= 16 &&
+            incoming().guestFingerprint.size() >= 16 &&
+            incoming().status == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestUid', 'guestDeviceId', 'guestName',
+              'guestPubX', 'guestPubY', 'guestFingerprint',
+              'status', 'updatedAt'
+            ])
+          ) ||
+          // Action: Creator or Guest closes the room
+          (
+            (existing().creatorUid == request.auth.uid || existing().guestUid == request.auth.uid) &&
+            incoming().status == 'closed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(roomId) &&
+        existing().creatorUid == request.auth.uid;
+
+      // /rooms/{roomId}/messages/{messageId} — AES-256-GCM ciphertexts with real recipient ACK
+      match /messages/{messageId} {
+        allow get: if isVerified() && isValidId(roomId) && isValidId(messageId) &&
+          request.auth.uid in existing().participants &&
+          isRoomParticipant(roomId);
+
+        allow list: if isVerified() && isValidId(roomId) &&
+          request.auth.uid in existing().participants &&
+          isRoomParticipant(roomId);
+
+        allow create: if isVerified() &&
+          isValidId(roomId) &&
+          isValidId(messageId) &&
+          isValidLiveRoomMessage(incoming(), roomId, messageId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().status == 'sent' &&
+          incoming().receivedAtMs == 0 &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isActiveRoomParticipant(roomId) &&
+          isValidParticipantsPair(incoming().participants, roomId) &&
+          incoming().recipientUid in incoming().participants;
+
+        allow update: if isVerified() &&
+          isValidId(roomId) &&
+          isValidId(messageId) &&
+          isValidLiveRoomMessage(incoming(), roomId, messageId) &&
+          incoming().roomId == existing().roomId &&
+          incoming().messageId == existing().messageId &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().senderDeviceId == existing().senderDeviceId &&
+          incoming().senderName == existing().senderName &&
+          incoming().recipientUid == existing().recipientUid &&
+          incoming().participants == existing().participants &&
+          incoming().ciphertext == existing().ciphertext &&
+          incoming().iv == existing().iv &&
+          incoming().keyFingerprint == existing().keyFingerprint &&
+          incoming().sentAtMs == existing().sentAtMs &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          // Terminal state lock: once received, status cannot regress
+          existing().status == 'sent' && (
+            // Action: Recipient acknowledges receipt of encrypted message
+            (
+              existing().recipientUid == request.auth.uid &&
+              incoming().status == 'received' &&
+              incoming().receivedAtMs > 0 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'receivedAtMs', 'updatedAt'
+              ])
+            )
+          ) &&
+          isRoomParticipant(roomId);
+
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(messageId) &&
+          (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid) &&
+          isRoomParticipant(roomId);
       }
     }
   }

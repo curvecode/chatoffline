@@ -28,9 +28,11 @@ export interface Translations {
     synced: string;
     pendingSync: string;
     queued: string;
+    awaitingPeerReceipt: string;
     relaying: string;
     delivered: string;
     failed: string;
+    notReceivedShort: string;
     unverified: string;
     verified: string;
     poweredOff: string;
@@ -42,6 +44,7 @@ export interface Translations {
     broadcastSubtitle: string;
     noDevicesMatch: string;
     scanBle: string;
+    connectP2P: string;
     lockApp: string;
     switchTheme: string;
     noMessagesYet: string;
@@ -81,12 +84,39 @@ export interface Translations {
     transportMesh: string;
     transportTab: string;
     transportCloud: string;
+    transportFirebase: string;
+    transportWebRtc: string;
     e2eeShort: string;
     cannotConnectDetail: string;
     deviceInfo: string;
     trustedRelay: string;
     autoReplySim: string;
     deleteDevice: string;
+    noUartBanner: string;
+    noSessionBanner: string;
+    reconnectGatt: string;
+    rescanBle: string;
+    gattServicesLabel: string;
+    noUartServicesFound: string;
+    uartReadyStatus: string;
+    noUartShortStatus: string;
+    bleNotSentNoUart: string;
+    bleNotSentNoSession: string;
+    connectP2P: string;
+    roomWaitingBanner: string;
+    roomClosedBanner: string;
+    roomOfflineBanner: string;
+    webrtcClosedBanner: string;
+    copyRoomCode: string;
+    copyInviteLink: string;
+    closeRoom: string;
+    reconnectWebRtc: string;
+    firebaseActiveStatus: string;
+    firebaseWaitingStatus: string;
+    firebaseClosedStatus: string;
+    webrtcOpenStatus: string;
+    webrtcConnectingStatus: string;
+    webrtcClosedStatus: string;
   };
   mesh: {
     title: string;
@@ -116,6 +146,8 @@ export interface Translations {
     sourceBle: string;
     sourceTab: string;
     sourceSim: string;
+    sourceFirebase: string;
+    sourceWebRtc: string;
     multiTabTip: string;
     directCount: string;
     meshCount: string;
@@ -290,6 +322,66 @@ export interface Translations {
     offlineCannotSync: string;
     testNotificationTitle: string;
     testNotificationBody: string;
+    roomCreated: string;
+    roomJoined: string;
+    roomClosed: string;
+    roomWaitingReply: string;
+    webrtcConnected: string;
+    webrtcDisconnected: string;
+    webrtcNoAck: string;
+  };
+  p2p: {
+    title: string;
+    subtitle: string;
+    tabFirebase: string;
+    tabWebRtc: string;
+    firebaseIntro: string;
+    firebaseOfflineNotice: string;
+    firebaseSignInPrompt: string;
+    firebaseOpenSettings: string;
+    firebaseVerifyPrompt: string;
+    createRoomTitle: string;
+    createRoomDesc: string;
+    createRoomBtn: string;
+    creatingRoom: string;
+    roomCodeLabel: string;
+    copyCode: string;
+    copyLink: string;
+    openRoomChat: string;
+    orDivider: string;
+    joinRoomTitle: string;
+    joinRoomPlaceholder: string;
+    joinRoomBtn: string;
+    joiningRoom: string;
+    webrtcIntro: string;
+    webrtcUnsupported: string;
+    roleHost: string;
+    roleGuest: string;
+    hostStep1Title: string;
+    hostStep1Btn: string;
+    generatingToken: string;
+    copyOffer: string;
+    hostStep2Title: string;
+    hostStep2Placeholder: string;
+    hostStep2Btn: string;
+    connecting: string;
+    guestStep1Title: string;
+    guestStep1Placeholder: string;
+    guestStep1Btn: string;
+    guestStep2Title: string;
+    copyAnswer: string;
+    guestStep2Hint: string;
+    openPeerChat: string;
+    errInvalidRoomCode: string;
+    errRoomNotFound: string;
+    errRoomClosed: string;
+    errRoomFull: string;
+    errEmailNotVerified: string;
+    errInvalidToken: string;
+    errExpectedOffer: string;
+    errExpectedAnswer: string;
+    errNoPendingOffer: string;
+    errGeneric: string;
   };
 }
 
@@ -321,10 +413,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       syncing: 'Đang đồng bộ...',
       synced: 'Đã đồng bộ',
       pendingSync: 'chờ đồng bộ',
-      queued: 'Đã lưu chờ gửi',
-      relaying: 'Đang chuyển tiếp',
-      delivered: 'Đã nhận qua BLE',
-      failed: 'Thất bại',
+      queued: 'Chưa nhận · Chờ gửi',
+      awaitingPeerReceipt: 'Chưa nhận · Đã gửi lên trạm',
+      relaying: 'Đang chờ xác nhận...',
+      delivered: 'Đã nhận',
+      failed: 'Chưa nhận (Lỗi gửi)',
+      notReceivedShort: 'Chưa nhận',
       unverified: 'Chưa xác minh khóa',
       verified: 'Đã xác minh khóa',
       poweredOff: 'Thiết bị tắt',
@@ -336,6 +430,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       broadcastSubtitle: 'Gửi tới mọi thiết bị trong vùng Mesh',
       noDevicesMatch: 'Không tìm thấy thiết bị phù hợp.',
       scanBle: 'Quét BLE',
+      connectP2P: 'Kết nối P2P',
       lockApp: 'Khóa ứng dụng',
       switchTheme: 'Đổi giao diện sáng/tối',
       noMessagesYet: 'Chưa có tin nhắn',
@@ -375,12 +470,39 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       transportMesh: 'BLE Mesh',
       transportTab: 'Kênh cùng máy',
       transportCloud: 'Đồng bộ đám mây',
+      transportFirebase: 'Firebase E2EE',
+      transportWebRtc: 'WebRTC P2P',
       e2eeShort: 'E2EE',
       cannotConnectDetail: 'Không tìm thấy tuyến trung gian nào trong phạm vi 28m.',
       deviceInfo: 'Thông tin nút mạng',
       trustedRelay: 'Cho phép làm cầu nối Mesh',
       autoReplySim: 'Tự phản hồi thử nghiệm',
       deleteDevice: 'Quên thiết bị này',
+      noUartBanner: 'Đã ghép nối Bluetooth nhưng thiết bị đích không mở dịch vụ BLE GATT Chat (Nordic UART / HM-10). Lưu ý: Web Bluetooth (Chrome, Edge, Bluefy) chỉ đóng vai trò Client — hai điện thoại mở web không thể tự phát GATT Server để gửi tin BLE trực tiếp cho nhau. Hãy dùng nút "Kết nối P2P" (Firebase E2EE hoặc WebRTC) để chat giữa 2 máy ngay.',
+      noSessionBanner: 'Phiên kết nối GATT đã ngắt sau khi tải lại trang. Nhấn "Quét lại BLE" hoặc dùng "Kết nối P2P".',
+      reconnectGatt: 'Thử kết nối lại GATT',
+      rescanBle: 'Quét lại BLE',
+      gattServicesLabel: 'Dịch vụ GATT phát hiện',
+      noUartServicesFound: 'Không có dịch vụ UART chat nào được mở.',
+      uartReadyStatus: 'BLE GATT UART sẵn sàng',
+      noUartShortStatus: 'Thiếu GATT Server (chỉ lưu máy)',
+      bleNotSentNoUart: 'Chưa truyền được qua BLE — thiết bị đích không mở GATT Chat (tin đã lưu tạm trên máy)',
+      bleNotSentNoSession: 'Chưa truyền được — mất phiên BLE GATT, hãy quét lại thiết bị',
+      connectP2P: 'Kết nối P2P',
+      roomWaitingBanner: 'Đang chờ thiết bị còn lại tham gia phòng mã hóa. Chia sẻ mã phòng hoặc liên kết mời bên cạnh:',
+      roomClosedBanner: 'Phòng E2EE này đã đóng. Tin nhắn mới sẽ chỉ lưu tạm trên máy.',
+      roomOfflineBanner: 'Đang ngoại tuyến hoặc chưa đăng nhập xác minh. Tin nhắn sẽ tự gửi qua trạm mã hóa khi có mạng lại.',
+      webrtcClosedBanner: 'Kênh WebRTC P2P đã ngắt (sau khi tải lại trang hoặc đổi mạng). Tin nhắn được lưu tạm — kết nối lại để gửi.',
+      copyRoomCode: 'Chép mã',
+      copyInviteLink: 'Chép link mời',
+      closeRoom: 'Đóng phòng E2EE',
+      reconnectWebRtc: 'Bắt tay WebRTC lại',
+      firebaseActiveStatus: 'Firebase E2EE · Đã kết nối',
+      firebaseWaitingStatus: 'Firebase E2EE · Chờ máy kia',
+      firebaseClosedStatus: 'Firebase E2EE · Đã đóng',
+      webrtcOpenStatus: 'WebRTC P2P · Trực tiếp',
+      webrtcConnectingStatus: 'WebRTC P2P · Đang bắt tay...',
+      webrtcClosedStatus: 'WebRTC P2P · Đã ngắt',
     },
     mesh: {
       title: 'Bản đồ Bluetooth Mesh',
@@ -410,6 +532,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sourceBle: 'Web Bluetooth thật',
       sourceTab: 'Tab cùng trình duyệt',
       sourceSim: 'Thêm thủ công',
+      sourceFirebase: 'Firebase E2EE Room',
+      sourceWebRtc: 'WebRTC P2P trực tiếp',
       multiTabTip: 'Mẹo: Mở thêm 1 tab trong cùng profile trình duyệt để 2 tab tự phát hiện và nhắn tin mã hóa trực tiếp không cần Internet.',
       directCount: 'Trực tiếp',
       meshCount: 'Qua cầu nối',
@@ -584,6 +708,66 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       offlineCannotSync: 'Đang ở chế độ ngoại tuyến hoặc mất kết nối mạng',
       testNotificationTitle: 'Sóng · Thử nghiệm thông báo',
       testNotificationBody: 'Kênh thông báo đẩy thời gian thực đang hoạt động bình thường.',
+      roomCreated: 'Đã tạo phòng E2EE',
+      roomJoined: 'Đã kết nối phòng E2EE',
+      roomClosed: 'Đã đóng phòng E2EE',
+      roomWaitingReply: 'Phòng đang chờ máy kia tham gia — tin đã lưu tạm',
+      webrtcConnected: 'Kênh WebRTC P2P trực tiếp đã mở',
+      webrtcDisconnected: 'Kênh WebRTC P2P đã ngắt kết nối',
+      webrtcNoAck: 'Chưa nhận được phản hồi từ máy đích — giữ ở hàng chờ',
+    },
+    p2p: {
+      title: 'Kết nối 2 thiết bị (E2EE)',
+      subtitle: 'Nhắn tin thật giữa 2 điện thoại hoặc máy tính với mã hóa đầu cuối ECDH P-256 + AES-256-GCM và xác nhận đã nhận.',
+      tabFirebase: 'Firebase E2EE',
+      tabWebRtc: 'WebRTC P2P',
+      firebaseIntro: 'Trao đổi khóa công khai ECDH P-256 qua mã phòng 10 ký tự. Máy chủ chỉ lưu bản mã AES-256-GCM. Hoạt động cả khi 2 máy dùng chung hoặc khác tài khoản Google.',
+      firebaseOfflineNotice: 'Cần Internet (và tắt chế độ ngoại tuyến thuần) để tạo hoặc vào phòng Firebase. Bạn có thể chuyển sang tab WebRTC P2P nếu 2 máy cùng Wi-Fi / Hotspot.',
+      firebaseSignInPrompt: 'Đăng nhập bằng tài khoản đã xác minh để dùng phòng Firebase E2EE (hoặc chọn tab WebRTC P2P không cần đăng nhập).',
+      firebaseOpenSettings: 'Mở Cài đặt tài khoản',
+      firebaseVerifyPrompt: 'Email của bạn chưa được xác minh. Hãy xác minh email trong hộp thư để mở phòng Firebase E2EE.',
+      createRoomTitle: 'Tạo phòng mới (Máy A)',
+      createRoomDesc: 'Tạo mã phòng 10 ký tự ngẫu nhiên rồi gửi cho máy kia qua tin nhắn hoặc link mời.',
+      createRoomBtn: 'Tạo mã phòng E2EE',
+      creatingRoom: 'Đang tạo phòng...',
+      roomCodeLabel: 'Mã phòng E2EE',
+      copyCode: 'Sao chép mã',
+      copyLink: 'Sao chép link mời',
+      openRoomChat: 'Mở phòng chat',
+      orDivider: 'hoặc',
+      joinRoomTitle: 'Tham gia phòng có sẵn (Máy B)',
+      joinRoomPlaceholder: 'Nhập mã phòng (VD: K7M9P-Q2R4X) hoặc dán link mời...',
+      joinRoomBtn: 'Vào phòng',
+      joiningRoom: 'Đang kết nối...',
+      webrtcIntro: 'Kết nối trình duyệt–trình duyệt trực tiếp qua RTCDataChannel, không cần đăng nhập. Có thể hoạt động trong mạng LAN / Wi-Fi / điểm phát sóng ngay cả khi mất Internet sau khi bắt tay.',
+      webrtcUnsupported: 'Trình duyệt hiện tại không hỗ trợ WebRTC (RTCPeerConnection).',
+      roleHost: 'Máy A · Tạo lời mời',
+      roleGuest: 'Máy B · Nhận lời mời',
+      hostStep1Title: '1. Tạo mã Offer và gửi cho Máy B',
+      hostStep1Btn: 'Tạo mã Offer',
+      generatingToken: 'Đang thu thập ICE & tạo khóa...',
+      copyOffer: 'Sao chép mã Offer',
+      hostStep2Title: '2. Dán mã Answer từ Máy B để mở kênh',
+      hostStep2Placeholder: 'Dán chuỗi SONG1:... do Máy B gửi lại...',
+      hostStep2Btn: 'Hoàn tất kết nối P2P',
+      connecting: 'Đang kết nối...',
+      guestStep1Title: '1. Dán mã Offer từ Máy A',
+      guestStep1Placeholder: 'Dán chuỗi SONG1:... từ Máy A...',
+      guestStep1Btn: 'Tạo mã Answer',
+      guestStep2Title: '2. Gửi mã Answer này lại cho Máy A',
+      copyAnswer: 'Sao chép mã Answer',
+      guestStep2Hint: 'Kênh sẽ tự mở màu xanh ngay khi Máy A dán mã Answer này và nhấn Hoàn tất.',
+      openPeerChat: 'Mở cuộc trò chuyện',
+      errInvalidRoomCode: 'Mã phòng không hợp lệ (cần 6–16 ký tự chữ/số).',
+      errRoomNotFound: 'Không tìm thấy phòng với mã này. Hãy kiểm tra lại mã.',
+      errRoomClosed: 'Phòng E2EE này đã được đóng.',
+      errRoomFull: 'Phòng này đã đủ 2 thiết bị tham gia.',
+      errEmailNotVerified: 'Tài khoản chưa xác minh email.',
+      errInvalidToken: 'Chuỗi mã bắt tay WebRTC không hợp lệ hoặc bị thiếu ký tự.',
+      errExpectedOffer: 'Vui lòng dán mã Offer (tạo từ Máy A), không phải mã Answer.',
+      errExpectedAnswer: 'Vui lòng dán mã Answer (tạo từ Máy B), không phải mã Offer.',
+      errNoPendingOffer: 'Chưa có phiên Offer đang chờ. Hãy nhấn "Tạo mã Offer" trước.',
+      errGeneric: 'Không thể kết nối. Vui lòng thử lại.',
     },
   },
   en: {
@@ -613,10 +797,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       syncing: 'Syncing...',
       synced: 'Synced',
       pendingSync: 'pending sync',
-      queued: 'Saved offline',
-      relaying: 'Relaying',
-      delivered: 'Delivered via BLE',
-      failed: 'Failed',
+      queued: 'Not received · Queued',
+      awaitingPeerReceipt: 'Not received · On relay',
+      relaying: 'Waiting for receipt...',
+      delivered: 'Received',
+      failed: 'Not received (Failed)',
+      notReceivedShort: 'Not received',
       unverified: 'Unverified key',
       verified: 'Key verified',
       poweredOff: 'Node off',
@@ -628,6 +814,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       broadcastSubtitle: 'Reach every node across the mesh',
       noDevicesMatch: 'No matching devices found.',
       scanBle: 'Scan BLE',
+      connectP2P: 'Connect P2P',
       lockApp: 'Lock app',
       switchTheme: 'Toggle light/dark theme',
       noMessagesYet: 'No messages yet',
@@ -667,12 +854,39 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       transportMesh: 'BLE Mesh',
       transportTab: 'Local Tab Link',
       transportCloud: 'Cloud sync',
+      transportFirebase: 'Firebase E2EE',
+      transportWebRtc: 'WebRTC P2P',
       e2eeShort: 'E2EE',
       cannotConnectDetail: 'No intermediate relay path within 28m range.',
       deviceInfo: 'Node details',
       trustedRelay: 'Allow mesh packet relay',
       autoReplySim: 'Simulated peer reply',
       deleteDevice: 'Forget device',
+      noUartBanner: 'Bluetooth paired, but the remote device exposes no writable BLE GATT Chat service (Nordic UART / HM-10). Web Bluetooth is Client-only — use "Connect P2P" (Firebase E2EE or WebRTC) to message directly between two phones right now.',
+      noSessionBanner: 'Active GATT session was cleared after reload. Re-scan or use "Connect P2P".',
+      reconnectGatt: 'Reconnect GATT',
+      rescanBle: 'Re-scan BLE',
+      gattServicesLabel: 'Discovered GATT services',
+      noUartServicesFound: 'No writable UART chat service exposed.',
+      uartReadyStatus: 'BLE GATT UART ready',
+      noUartShortStatus: 'No GATT server (local only)',
+      bleNotSentNoUart: 'Not transmitted over BLE — target device has no GATT chat service (saved locally)',
+      bleNotSentNoSession: 'Not transmitted — BLE session lost, please re-scan device',
+      connectP2P: 'Connect P2P',
+      roomWaitingBanner: 'Waiting for the other device to join this encrypted room. Share the room code or invite link:',
+      roomClosedBanner: 'This E2EE room is closed. New messages will stay saved locally.',
+      roomOfflineBanner: 'Offline or unverified account. Messages will automatically upload to the encrypted relay when online.',
+      webrtcClosedBanner: 'WebRTC P2P channel closed (after reload or network switch). Messages stay queued until reconnected.',
+      copyRoomCode: 'Copy code',
+      copyInviteLink: 'Copy invite link',
+      closeRoom: 'Close E2EE room',
+      reconnectWebRtc: 'Re-pair WebRTC',
+      firebaseActiveStatus: 'Firebase E2EE · Active',
+      firebaseWaitingStatus: 'Firebase E2EE · Waiting for peer',
+      firebaseClosedStatus: 'Firebase E2EE · Closed',
+      webrtcOpenStatus: 'WebRTC P2P · Live',
+      webrtcConnectingStatus: 'WebRTC P2P · Handshaking...',
+      webrtcClosedStatus: 'WebRTC P2P · Disconnected',
     },
     mesh: {
       title: 'Bluetooth Mesh Topology',
@@ -702,6 +916,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sourceBle: 'Real Web Bluetooth',
       sourceTab: 'Same-profile tab',
       sourceSim: 'Manual entry',
+      sourceFirebase: 'Firebase E2EE Room',
+      sourceWebRtc: 'WebRTC P2P Direct',
       multiTabTip: 'Tip: Open a second tab in the same browser profile to exchange real AES-256-GCM encrypted messages offline.',
       directCount: 'Direct',
       meshCount: 'Relayed',
@@ -876,6 +1092,66 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       offlineCannotSync: 'Offline mode is active or network is unavailable',
       testNotificationTitle: 'Sóng · Test Notification',
       testNotificationBody: 'Real-time notification channel is working properly.',
+      roomCreated: 'E2EE room created',
+      roomJoined: 'Joined E2EE room',
+      roomClosed: 'E2EE room closed',
+      roomWaitingReply: 'Waiting for peer to join room — message queued locally',
+      webrtcConnected: 'WebRTC P2P direct channel open',
+      webrtcDisconnected: 'WebRTC P2P channel disconnected',
+      webrtcNoAck: 'No receipt ACK from peer — kept in queue',
+    },
+    p2p: {
+      title: 'Connect 2 Devices (E2EE)',
+      subtitle: 'Real cross-device chat with ECDH P-256 + AES-256-GCM encryption and verified delivery receipts.',
+      tabFirebase: 'Firebase E2EE',
+      tabWebRtc: 'WebRTC P2P',
+      firebaseIntro: 'Exchanges ECDH P-256 public keys via a 10-character room code. The server only stores AES-256-GCM ciphertext. Works with either the same or different Google accounts.',
+      firebaseOfflineNotice: 'Internet access (and strict offline mode off) is required for Firebase rooms. Switch to WebRTC P2P on a shared Wi-Fi or hotspot.',
+      firebaseSignInPrompt: 'Sign in with a verified account to use Firebase E2EE rooms (or switch to WebRTC P2P with no login required).',
+      firebaseOpenSettings: 'Open Account Settings',
+      firebaseVerifyPrompt: 'Your email is not verified yet. Verify it first to unlock Firebase E2EE rooms.',
+      createRoomTitle: 'Create new room (Device A)',
+      createRoomDesc: 'Generate a random 10-character room code and share it or the invite link with the other device.',
+      createRoomBtn: 'Create E2EE room',
+      creatingRoom: 'Creating room...',
+      roomCodeLabel: 'E2EE room code',
+      copyCode: 'Copy code',
+      copyLink: 'Copy invite link',
+      openRoomChat: 'Open chat room',
+      orDivider: 'or',
+      joinRoomTitle: 'Join existing room (Device B)',
+      joinRoomPlaceholder: 'Enter room code (e.g. K7M9P-Q2R4X) or paste invite link...',
+      joinRoomBtn: 'Join room',
+      joiningRoom: 'Joining...',
+      webrtcIntro: 'Direct browser-to-browser RTCDataChannel with zero login required. Works on LAN / Wi-Fi / Hotspot even if Internet drops after the handshake.',
+      webrtcUnsupported: 'This browser does not support WebRTC (RTCPeerConnection).',
+      roleHost: 'Device A · Host',
+      roleGuest: 'Device B · Guest',
+      hostStep1Title: '1. Generate an Offer code and send it to Device B',
+      hostStep1Btn: 'Generate Offer',
+      generatingToken: 'Gathering ICE & keys...',
+      copyOffer: 'Copy Offer code',
+      hostStep2Title: '2. Paste Answer code from Device B to open link',
+      hostStep2Placeholder: 'Paste the SONG1:... code returned by Device B...',
+      hostStep2Btn: 'Complete P2P link',
+      connecting: 'Connecting...',
+      guestStep1Title: '1. Paste Offer code from Device A',
+      guestStep1Placeholder: 'Paste the SONG1:... code from Device A...',
+      guestStep1Btn: 'Generate Answer',
+      guestStep2Title: '2. Send this Answer code back to Device A',
+      copyAnswer: 'Copy Answer code',
+      guestStep2Hint: 'The channel turns green automatically once Device A applies your Answer code.',
+      openPeerChat: 'Open conversation',
+      errInvalidRoomCode: 'Invalid room code (6–16 alphanumeric characters required).',
+      errRoomNotFound: 'Room not found. Double-check the code.',
+      errRoomClosed: 'This E2EE room has already been closed.',
+      errRoomFull: 'This room already has 2 participants.',
+      errEmailNotVerified: 'Account email is not verified.',
+      errInvalidToken: 'Invalid or truncated WebRTC handshake code.',
+      errExpectedOffer: 'Please paste an Offer code from Device A, not an Answer.',
+      errExpectedAnswer: 'Please paste an Answer code from Device B, not an Offer.',
+      errNoPendingOffer: 'No pending Offer session. Generate an Offer first.',
+      errGeneric: 'Could not connect. Please try again.',
     },
   },
   ja: {
@@ -905,10 +1181,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       syncing: '同期中...',
       synced: '同期済み',
       pendingSync: '件未同期',
-      queued: '送信待ち',
-      relaying: '中継中',
-      delivered: 'BLE 配信済み',
-      failed: '失敗',
+      queued: '未受信 · 送信待ち',
+      awaitingPeerReceipt: '未受信 · 中継済み',
+      relaying: '受信確認待ち...',
+      delivered: '受信済み',
+      failed: '未受信（送信失敗）',
+      notReceivedShort: '未受信',
       unverified: '未検証',
       verified: '検証済み',
       poweredOff: '電源オフ',
@@ -920,6 +1198,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       broadcastSubtitle: 'メッシュ内の全ノードへ送信',
       noDevicesMatch: '一致するデバイスがありません。',
       scanBle: 'BLE スキャン',
+      connectP2P: 'P2P 接続',
       lockApp: 'アプリをロック',
       switchTheme: 'テーマ切替',
       noMessagesYet: 'メッセージはまだありません',
@@ -959,12 +1238,39 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       transportMesh: 'BLE メッシュ',
       transportTab: 'タブ間リンク',
       transportCloud: 'クラウド同期',
+      transportFirebase: 'Firebase E2EE',
+      transportWebRtc: 'WebRTC P2P',
       e2eeShort: 'E2EE',
       cannotConnectDetail: '28m 以内に中継可能な経路が見つかりません。',
       deviceInfo: 'ノード情報',
       trustedRelay: 'メッシュ中継を許可',
       autoReplySim: 'テスト自動返信',
       deleteDevice: 'デバイスを削除',
+      noUartBanner: 'Bluetooth は接続されましたが、相手機器に BLE GATT チャットサービス（Nordic UART / HM-10）がありません。スマホ間チャットには「P2P 接続」（Firebase E2EE / WebRTC）をご利用ください。',
+      noSessionBanner: '再読み込みにより GATT セッションが切断されました。再スキャンするか「P2P 接続」をご利用ください。',
+      reconnectGatt: 'GATT 再接続',
+      rescanBle: 'BLE 再スキャン',
+      gattServicesLabel: '検出された GATT サービス',
+      noUartServicesFound: '書き込み可能な UART サービスが見つかりません。',
+      uartReadyStatus: 'BLE GATT UART 準備完了',
+      noUartShortStatus: 'GATT サーバーなし（端末保存）',
+      bleNotSentNoUart: 'BLE 送信できません — 相手に GATT チャットサービスがありません（端末に保存）',
+      bleNotSentNoSession: 'BLE セッションが切れています — 再スキャンしてください',
+      connectP2P: 'P2P 接続',
+      roomWaitingBanner: '相手デバイスの参加を待っています。ルームコードまたは招待リンクを共有してください：',
+      roomClosedBanner: 'この E2EE ルームは終了しました。新しいメッセージは端末にのみ保存されます。',
+      roomOfflineBanner: 'オフラインまたはメール未確認です。オンライン復帰時に暗号化中継へ自動送信します。',
+      webrtcClosedBanner: 'WebRTC P2P チャネルが切断されました。再接続するまで送信待ちに保存されます。',
+      copyRoomCode: 'コードコピー',
+      copyInviteLink: 'リンクコピー',
+      closeRoom: 'ルームを閉じる',
+      reconnectWebRtc: 'WebRTC 再接続',
+      firebaseActiveStatus: 'Firebase E2EE · 接続済み',
+      firebaseWaitingStatus: 'Firebase E2EE · 相手待ち',
+      firebaseClosedStatus: 'Firebase E2EE · 終了',
+      webrtcOpenStatus: 'WebRTC P2P · 直接接続',
+      webrtcConnectingStatus: 'WebRTC P2P · 接続中...',
+      webrtcClosedStatus: 'WebRTC P2P · 切断',
     },
     mesh: {
       title: 'Bluetooth メッシュ構成図',
@@ -994,6 +1300,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sourceBle: '実機 Web Bluetooth',
       sourceTab: '同一プロファイルタブ',
       sourceSim: '手動登録',
+      sourceFirebase: 'Firebase E2EE ルーム',
+      sourceWebRtc: 'WebRTC P2P 直接',
       multiTabTip: 'ヒント: 同じブラウザプロファイルでもう1つタブを開くと、オフラインで暗号化通信を直接テストできます。',
       directCount: '直接',
       meshCount: '中継',
@@ -1168,6 +1476,66 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       offlineCannotSync: 'オフラインモード中または未接続です',
       testNotificationTitle: 'Sóng · テスト通知',
       testNotificationBody: 'リアルタイム通知は正常に動作しています。',
+      roomCreated: 'E2EE ルームを作成しました',
+      roomJoined: 'E2EE ルームに参加しました',
+      roomClosed: 'E2EE ルームを閉じました',
+      roomWaitingReply: '相手の参加待ち — メッセージを送信待ちに保存しました',
+      webrtcConnected: 'WebRTC P2P チャネルが開通しました',
+      webrtcDisconnected: 'WebRTC P2P チャネルが切断されました',
+      webrtcNoAck: '相手から受信確認がありません — 送信待ちに保持します',
+    },
+    p2p: {
+      title: '2台のデバイスを接続 (E2EE)',
+      subtitle: 'ECDH P-256 + AES-256-GCM 暗号化と受信確認 ACK で実機間チャットを行います。',
+      tabFirebase: 'Firebase E2EE',
+      tabWebRtc: 'WebRTC P2P',
+      firebaseIntro: '10桁のルームコードで ECDH 公開鍵を交換します。サーバーには AES-256-GCM 暗号文のみ保存されます。同じ Google アカウントでも利用可能です。',
+      firebaseOfflineNotice: 'Firebase ルームにはインターネット接続が必要です。同一 Wi-Fi では WebRTC P2P タブをご利用ください。',
+      firebaseSignInPrompt: 'Firebase E2EE ルームを使うには確認済みアカウントでログインしてください（ログイン不要の WebRTC P2P も利用可）。',
+      firebaseOpenSettings: 'アカウント設定を開く',
+      firebaseVerifyPrompt: 'メールが未確認です。先にメール確認を完了してください。',
+      createRoomTitle: '新規ルーム作成 (端末 A)',
+      createRoomDesc: 'ランダムな10文字コードを生成して相手端末に共有します。',
+      createRoomBtn: 'E2EE ルームを作成',
+      creatingRoom: '作成中...',
+      roomCodeLabel: 'E2EE ルームコード',
+      copyCode: 'コードをコピー',
+      copyLink: '招待リンクをコピー',
+      openRoomChat: 'チャットを開く',
+      orDivider: 'または',
+      joinRoomTitle: '既存ルームに参加 (端末 B)',
+      joinRoomPlaceholder: 'ルームコード (例: K7M9P-Q2R4X) または招待リンク...',
+      joinRoomBtn: '参加する',
+      joiningRoom: '接続中...',
+      webrtcIntro: 'ログイン不要の RTCDataChannel 直接通信。ハンドシェイク後は同一 Wi-Fi / テザリング内で通信できます。',
+      webrtcUnsupported: 'このブラウザは WebRTC に対応していません。',
+      roleHost: '端末 A · 招待を作成',
+      roleGuest: '端末 B · 招待を受信',
+      hostStep1Title: '1. Offer コードを生成して端末 B に送信',
+      hostStep1Btn: 'Offer を生成',
+      generatingToken: 'ICE と鍵を収集中...',
+      copyOffer: 'Offer をコピー',
+      hostStep2Title: '2. 端末 B の Answer コードを貼り付け',
+      hostStep2Placeholder: '端末 B から返された SONG1:... を貼り付け...',
+      hostStep2Btn: 'P2P 接続を完了',
+      connecting: '接続中...',
+      guestStep1Title: '1. 端末 A の Offer コードを貼り付け',
+      guestStep1Placeholder: '端末 A の SONG1:... を貼り付け...',
+      guestStep1Btn: 'Answer を生成',
+      guestStep2Title: '2. この Answer コードを端末 A に返送',
+      copyAnswer: 'Answer をコピー',
+      guestStep2Hint: '端末 A が Answer を適用すると自動で接続状態になります。',
+      openPeerChat: 'チャットを開く',
+      errInvalidRoomCode: 'ルームコードが無効です（英数字 6〜16 文字）。',
+      errRoomNotFound: 'ルームが見つかりません。コードを確認してください。',
+      errRoomClosed: 'この E2EE ルームは既に閉じられています。',
+      errRoomFull: 'このルームは既に満員（2台）です。',
+      errEmailNotVerified: 'メールアドレスが未確認です。',
+      errInvalidToken: 'WebRTC ハンドシェイクコードが無効です。',
+      errExpectedOffer: '端末 A の Offer コードを貼り付けてください。',
+      errExpectedAnswer: '端末 B の Answer コードを貼り付けてください。',
+      errNoPendingOffer: '待機中の Offer がありません。先に Offer を生成してください。',
+      errGeneric: '接続できませんでした。もう一度お試しください。',
     },
   },
 };

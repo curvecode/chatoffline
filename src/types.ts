@@ -1,10 +1,21 @@
 export type Language = 'vi' | 'en' | 'ja';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type NavTab = 'chat' | 'mesh' | 'devices' | 'settings';
-export type DeviceSource = 'web-bluetooth' | 'broadcast-channel' | 'mesh-sim';
+export type DeviceSource =
+  | 'web-bluetooth'
+  | 'broadcast-channel'
+  | 'firebase-relay'
+  | 'webrtc-p2p'
+  | 'mesh-sim';
 export type ConnectionState = 'direct' | 'mesh' | 'out-of-range';
 export type MessageDirection = 'outgoing' | 'incoming';
-export type MessageTransport = 'ble-direct' | 'ble-mesh' | 'broadcast-channel' | 'cloud-sync';
+export type MessageTransport =
+  | 'ble-direct'
+  | 'ble-mesh'
+  | 'broadcast-channel'
+  | 'firebase-relay'
+  | 'webrtc-p2p'
+  | 'cloud-sync';
 export type MessageStatus = 'queued' | 'relaying' | 'delivered' | 'synced' | 'failed';
 export type DeviceFilter = 'all' | 'direct' | 'mesh' | 'offline';
 
@@ -16,6 +27,7 @@ export const BROADCAST_CHANNEL_ID = 'mesh_broadcast_all';
 export const SCHEMA_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   MAC_PATTERN: /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/,
+  ROOM_CODE_PATTERN: /^[A-Z0-9]{6,16}$/,
   ID_MAX: 128,
   DISPLAY_NAME_MAX: 80,
   DEVICE_NAME_MAX: 64,
@@ -71,6 +83,20 @@ export interface PeerDevice {
   unreadCount: number;
   batteryPct?: number;
   autoReplyEnabled?: boolean;
+  /** Runtime Web Bluetooth GATT capabilities (never stored as fake delivery status) */
+  gattConnected?: boolean;
+  hasUartService?: boolean;
+  discoveredServices?: string[];
+  /** Optional E2EE Live Room (Firebase relay) & remote ECDH P-256 public key */
+  roomId?: string;
+  roomCode?: string;
+  roomStatus?: 'waiting' | 'active' | 'closed';
+  remoteUid?: string;
+  remoteDeviceId?: string;
+  publicKeyX?: string;
+  publicKeyY?: string;
+  /** Runtime WebRTC DataChannel state */
+  webrtcState?: 'connecting' | 'open' | 'closed';
   syncedToCloud?: boolean;
   dirtySync?: boolean;
 }
@@ -88,6 +114,8 @@ export interface ChatMessage {
   hopCount: number;
   routePath: string[];
   status: MessageStatus;
+  /** True when uploaded to Firebase room waiting for the recipient device to receive & ACK */
+  awaitingPeerReceipt?: boolean;
   sentAtMs: number;
   senderLabel?: string;
   syncedToCloud: boolean;

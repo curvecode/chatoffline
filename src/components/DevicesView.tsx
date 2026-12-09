@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertTriangle,
   Bluetooth,
   Check,
+  Cloud,
+  Link2,
   MessageSquare,
   Pencil,
   Plus,
   ShieldCheck,
   Trash2,
+  Wifi,
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
@@ -24,6 +28,7 @@ interface DevicesViewProps {
   bleDiagnostic: BluetoothDiagnostic | null;
   lastBleError: string | null;
   onScanRealBle: () => void;
+  onOpenP2PModal: (tab?: 'firebase' | 'webrtc') => void;
   onAddManualDevice: (deviceName: string, alias: string, macAddress: string) => void;
   onUpdateAlias: (peerId: string, alias: string) => void;
   onToggleTrustedRelay: (peerId: string) => void;
@@ -39,6 +44,7 @@ export function DevicesView({
   bleDiagnostic,
   lastBleError,
   onScanRealBle,
+  onOpenP2PModal,
   onAddManualDevice,
   onUpdateAlias,
   onToggleTrustedRelay,
@@ -89,11 +95,19 @@ export function DevicesView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenP2PModal('firebase')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-600/30 dark:border-sky-400/30 bg-sky-50/70 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300 hover:bg-sky-100/80 dark:hover:bg-sky-500/20 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            {t.chat.connectP2P}
+          </button>
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             {t.devices.addManual}
@@ -102,7 +116,7 @@ export function DevicesView({
             type="button"
             onClick={onScanRealBle}
             disabled={scanningBle}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0"
           >
             <Bluetooth className="w-3.5 h-3.5" />
             {scanningBle ? t.mesh.scanning : t.devices.scanRealBle}
@@ -121,9 +135,17 @@ export function DevicesView({
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
+                onClick={() => onOpenP2PModal('firebase')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium transition-colors whitespace-nowrap"
+              >
+                <Link2 className="w-4 h-4" />
+                {t.chat.connectP2P}
+              </button>
+              <button
+                type="button"
                 onClick={onScanRealBle}
                 disabled={scanningBle}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-medium transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 text-sm font-medium transition-colors whitespace-nowrap"
               >
                 <Bluetooth className="w-4 h-4" />
                 {scanningBle ? t.mesh.scanning : t.devices.scanRealBle}
@@ -131,7 +153,7 @@ export function DevicesView({
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 {t.devices.addManual}
@@ -155,20 +177,58 @@ export function DevicesView({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
                   {peers.map((peer) => {
                     const isEditing = editingId === peer.id;
-                    const statusLabel = !peer.poweredOn
-                      ? t.status.poweredOff
-                      : peer.connectionState === 'direct'
-                        ? t.status.direct
-                        : peer.connectionState === 'mesh'
-                          ? `${t.status.mesh} · ${peer.hopCount} ${t.status.hops}`
-                          : t.status.outOfRange;
+                    const isWebBle = peer.source === 'web-bluetooth';
+                    const isFirebase = peer.source === 'firebase-relay';
+                    const isWebRtc = peer.source === 'webrtc-p2p';
+                    const hideRssi = isWebBle || isFirebase || isWebRtc;
 
-                    const statusColor =
-                      peer.connectionState === 'direct'
+                    const statusLabel = isFirebase
+                      ? peer.roomStatus === 'active'
+                        ? t.chat.firebaseActiveStatus
+                        : peer.roomStatus === 'closed'
+                          ? t.chat.firebaseClosedStatus
+                          : t.chat.firebaseWaitingStatus
+                      : isWebRtc
+                        ? peer.webrtcState === 'open'
+                          ? t.chat.webrtcOpenStatus
+                          : peer.webrtcState === 'connecting'
+                            ? t.chat.webrtcConnectingStatus
+                            : t.chat.webrtcClosedStatus
+                        : !peer.poweredOn
+                          ? t.status.poweredOff
+                          : isWebBle
+                            ? peer.hasUartService
+                              ? t.chat.uartReadyStatus
+                              : t.chat.noUartShortStatus
+                            : peer.connectionState === 'direct'
+                              ? t.status.direct
+                              : peer.connectionState === 'mesh'
+                                ? `${t.status.mesh} · ${peer.hopCount} ${t.status.hops}`
+                                : t.status.outOfRange;
+
+                    const statusColor = isFirebase
+                      ? peer.roomStatus === 'active'
                         ? 'text-emerald-700 dark:text-emerald-400'
-                        : peer.connectionState === 'mesh'
-                          ? 'text-sky-700 dark:text-sky-400'
-                          : 'text-slate-500 dark:text-slate-400';
+                        : peer.roomStatus === 'closed'
+                          ? 'text-slate-500 dark:text-slate-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      : isWebRtc
+                        ? peer.webrtcState === 'open'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : peer.webrtcState === 'connecting'
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                        : !peer.poweredOn
+                          ? 'text-slate-500 dark:text-slate-400'
+                          : isWebBle
+                            ? peer.hasUartService
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-amber-700 dark:text-amber-400'
+                            : peer.connectionState === 'direct'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : peer.connectionState === 'mesh'
+                                ? 'text-sky-700 dark:text-sky-400'
+                                : 'text-slate-500 dark:text-slate-400';
 
                     return (
                       <tr
@@ -221,7 +281,11 @@ export function DevicesView({
                                     ? t.mesh.sourceBle
                                     : peer.source === 'broadcast-channel'
                                       ? t.mesh.sourceTab
-                                      : t.mesh.sourceSim}
+                                      : peer.source === 'firebase-relay'
+                                        ? t.mesh.sourceFirebase
+                                        : peer.source === 'webrtc-p2p'
+                                          ? t.mesh.sourceWebRtc
+                                          : t.mesh.sourceSim}
                                 </span>
                               </p>
                             </div>
@@ -234,10 +298,22 @@ export function DevicesView({
 
                         <td className="py-3.5 px-4">
                           <div className={`inline-flex items-center gap-2 text-xs font-medium tabular-nums ${statusColor}`}>
-                            <SignalBars rssi={peer.rssi} connectionState={peer.connectionState} />
+                            {isFirebase ? (
+                              <Cloud className="w-3.5 h-3.5 shrink-0" />
+                            ) : isWebRtc ? (
+                              <Wifi className="w-3.5 h-3.5 shrink-0" />
+                            ) : isWebBle ? (
+                              peer.hasUartService ? (
+                                <Bluetooth className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              )
+                            ) : (
+                              <SignalBars rssi={peer.rssi} connectionState={peer.connectionState} />
+                            )}
                             <span>{statusLabel}</span>
                           </div>
-                          {peer.connectionState === 'mesh' && peer.routePath.length > 2 && (
+                          {peer.connectionState === 'mesh' && !hideRssi && peer.routePath.length > 2 && (
                             <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5 truncate max-w-[200px]">
                               {peer.routePath.join(' → ')}
                             </p>
@@ -245,10 +321,16 @@ export function DevicesView({
                         </td>
 
                         <td className="py-3.5 px-4 text-right font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300">
-                          {peer.poweredOn ? `${peer.rssi} dBm` : '—'}
-                          <span className="block text-[11px] text-slate-400 dark:text-slate-500">
-                            {peer.distanceMeters} m
-                          </span>
+                          {hideRssi ? (
+                            '—'
+                          ) : (
+                            <>
+                              {peer.poweredOn ? `${peer.rssi} dBm` : '—'}
+                              <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                                {peer.distanceMeters} m
+                              </span>
+                            </>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4 text-center">

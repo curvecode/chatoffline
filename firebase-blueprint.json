@@ -181,7 +181,7 @@
         "source": {
           "type": "string",
           "description": "Discovery mechanism for this peer.",
-          "enum": ["web-bluetooth", "broadcast-channel", "mesh-sim"]
+          "enum": ["web-bluetooth", "broadcast-channel", "firebase-relay", "webrtc-p2p", "mesh-sim"]
         },
         "trustedRelay": {
           "type": "boolean",
@@ -283,7 +283,7 @@
         "transport": {
           "type": "string",
           "description": "Physical/logical transport used to deliver this packet.",
-          "enum": ["ble-direct", "ble-mesh", "broadcast-channel", "cloud-sync"]
+          "enum": ["ble-direct", "ble-mesh", "broadcast-channel", "firebase-relay", "webrtc-p2p", "cloud-sync"]
         },
         "hopCount": {
           "type": "number",
@@ -330,6 +330,208 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LiveRoom": {
+      "title": "LiveRoom",
+      "description": "Pairwise end-to-end encrypted relay room storing only non-PII display names and ECDH P-256 public keys.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$"
+        },
+        "creatorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "creatorPubX": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "creatorPubY": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "creatorFingerprint": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "guestUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guestDeviceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guestName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "guestPubX": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guestPubY": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guestFingerprint": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "active", "closed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "roomCode",
+        "creatorUid",
+        "creatorDeviceId",
+        "creatorName",
+        "creatorPubX",
+        "creatorPubY",
+        "creatorFingerprint",
+        "guestUid",
+        "guestDeviceId",
+        "guestName",
+        "guestPubX",
+        "guestPubY",
+        "guestFingerprint",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveRoomMessage": {
+      "title": "LiveRoomMessage",
+      "description": "End-to-end encrypted AES-256-GCM relay message with recipient delivery acknowledgment status.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participants": {
+          "type": "array",
+          "description": "Strictly 2-element list [creatorUid, guestUid] enforcing query boundaries."
+        },
+        "ciphertext": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8192
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "received"]
+        },
+        "sentAtMs": {
+          "type": "number"
+        },
+        "receivedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "messageId",
+        "senderUid",
+        "senderDeviceId",
+        "senderName",
+        "recipientUid",
+        "participants",
+        "ciphertext",
+        "iv",
+        "keyFingerprint",
+        "status",
+        "sentAtMs",
+        "receivedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -343,11 +545,19 @@
     },
     "/users/{userId}/devices/{deviceId}": {
       "schema": { "$ref": "#/entities/SavedDevice" },
-      "description": "User's synced BLE device registry with unique addresses and custom aliases."
+      "description": "User's synced BLE/P2P device registry with unique addresses and custom aliases."
     },
     "/users/{userId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/SyncedMessage" },
-      "description": "User's synced end-to-end encrypted (AES-256-GCM) BLE/Mesh chat history."
+      "description": "User's synced end-to-end encrypted (AES-256-GCM) chat history."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/LiveRoom" },
+      "description": "Pairwise E2EE relay room holding ECDH P-256 public keys and participant UIDs."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LiveRoomMessage" },
+      "description": "End-to-end encrypted AES-256-GCM messages inside a LiveRoom with real recipient ACK receipts."
     }
   }
 }
