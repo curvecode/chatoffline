@@ -1,0 +1,353 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly non-sensitive local mesh node identity and UI preferences for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name on the mesh network.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Unique local BLE device advertising name.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "deviceAddress": {
+          "type": "string",
+          "description": "Unique local BLE device hardware address.",
+          "minLength": 17,
+          "maxLength": 17,
+          "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+        },
+        "publicKeyX": {
+          "type": "string",
+          "description": "Base64url ECDH P-256 public key X coordinate.",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "publicKeyY": {
+          "type": "string",
+          "description": "Base64url ECDH P-256 public key Y coordinate.",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "description": "SHA-256 hex safety fingerprint for identity verification.",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "language": {
+          "type": "string",
+          "description": "Preferred UI language code.",
+          "enum": ["vi", "en", "ja"]
+        },
+        "theme": {
+          "type": "string",
+          "description": "Preferred color scheme.",
+          "enum": ["light", "dark", "system"]
+        },
+        "notificationsEnabled": {
+          "type": "boolean",
+          "description": "Whether push notifications are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "deviceName",
+        "deviceAddress",
+        "publicKeyX",
+        "publicKeyY",
+        "keyFingerprint",
+        "language",
+        "theme",
+        "notificationsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document restricted exclusively to the verified account owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 254
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional user phone number.",
+          "maxLength": 32
+        },
+        "authProvider": {
+          "type": "string",
+          "description": "Primary authentication provider ID.",
+          "maxLength": 40
+        },
+        "biometricEnabled": {
+          "type": "boolean",
+          "description": "Whether local WebAuthn biometric lock is enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "phoneNumber",
+        "authProvider",
+        "biometricEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedDevice": {
+      "title": "SavedDevice",
+      "description": "A discovered or paired BLE peer device with user-assigned alias and fingerprint.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Unique sanitized device identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceAddress": {
+          "type": "string",
+          "description": "Unique BLE MAC address or browser hardware UUID.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Advertised BLE device name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "alias": {
+          "type": "string",
+          "description": "Friendly user-defined alias for easy reconnection.",
+          "maxLength": 80
+        },
+        "source": {
+          "type": "string",
+          "description": "Discovery mechanism for this peer.",
+          "enum": ["web-bluetooth", "broadcast-channel", "mesh-sim"]
+        },
+        "trustedRelay": {
+          "type": "boolean",
+          "description": "Whether this device is trusted to forward mesh packets."
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "description": "Verified E2EE public key fingerprint.",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "lastRssi": {
+          "type": "number",
+          "description": "Last measured signal strength in dBm (-120 to 0)."
+        },
+        "lastSeenAt": {
+          "type": "number",
+          "description": "Last seen timestamp in epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "deviceId",
+        "deviceAddress",
+        "deviceName",
+        "alias",
+        "source",
+        "trustedRelay",
+        "keyFingerprint",
+        "lastRssi",
+        "lastSeenAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedMessage": {
+      "title": "SyncedMessage",
+      "description": "End-to-end encrypted AES-256-GCM chat message synced from offline BLE/Mesh history.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "description": "Unique sanitized message identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "peerDeviceId": {
+          "type": "string",
+          "description": "Target or sender device identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "direction": {
+          "type": "string",
+          "description": "Message direction relative to the local user.",
+          "enum": ["outgoing", "incoming"]
+        },
+        "ciphertext": {
+          "type": "string",
+          "description": "Base64 AES-256-GCM encrypted message body.",
+          "minLength": 4,
+          "maxLength": 8192
+        },
+        "iv": {
+          "type": "string",
+          "description": "Base64 96-bit initialization vector.",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "description": "Identity fingerprint associated with the ciphertext.",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "isBroadcast": {
+          "type": "boolean",
+          "description": "True if sent as a mesh-wide broadcast packet."
+        },
+        "transport": {
+          "type": "string",
+          "description": "Physical/logical transport used to deliver this packet.",
+          "enum": ["ble-direct", "ble-mesh", "broadcast-channel", "cloud-sync"]
+        },
+        "hopCount": {
+          "type": "number",
+          "description": "Number of mesh hops traversed (0 to 10)."
+        },
+        "routePath": {
+          "type": "array",
+          "description": "Ordered list of node names/IDs traversed (max 10)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Delivery and synchronization state.",
+          "enum": ["queued", "relaying", "delivered", "synced", "failed"]
+        },
+        "sentAtMs": {
+          "type": "number",
+          "description": "Original offline capture time in epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "messageId",
+        "peerDeviceId",
+        "direction",
+        "ciphertext",
+        "iv",
+        "keyFingerprint",
+        "isBroadcast",
+        "transport",
+        "hopCount",
+        "routePath",
+        "status",
+        "sentAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII mesh identity and app preference document owned by userId."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII subcollection restricted to docId == 'info' and owner userId."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/SavedDevice" },
+      "description": "User's synced BLE device registry with unique addresses and custom aliases."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SyncedMessage" },
+      "description": "User's synced end-to-end encrypted (AES-256-GCM) BLE/Mesh chat history."
+    }
+  }
+}

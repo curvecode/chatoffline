@@ -1,0 +1,6 @@
+{
+  "name": "Sóng — Bluetooth Mesh Chat",
+  "description": "Ứng dụng nhắn tin ngoại tuyến qua Bluetooth Low Energy (BLE) và định tuyến mạng lưới Mesh đa chặng, hỗ trợ mã hóa đầu cuối AES-256-GCM, khóa sinh trắc học và đồng bộ Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
