@@ -155,4 +155,6 @@ export interface ToastItem {
   title: string;
   body?: string;
   tone: 'info' | 'success' | 'warning' | 'error';
+  peerId?: string;
+  tab?: NavTab;
 }

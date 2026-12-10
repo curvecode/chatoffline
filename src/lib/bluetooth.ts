@@ -728,9 +728,22 @@ export class MeshBroadcastBus {
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       this.channel = new BroadcastChannel(CHANNEL_NAME);
       this.channel.onmessage = (event: MessageEvent<MeshBusPacket>) => {
-        const data = event.data;
-        if (!data || typeof data !== 'object' || data.fromId === this.localId) return;
-        this.onPacket(data);
+        const data = event.data as unknown as Record<string, unknown> | null;
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+        if (typeof data.fromId !== 'string' || data.fromId.length === 0 || data.fromId.length > 128) return;
+        if (data.fromId === this.localId) return;
+        if (data.type === 'MSG') {
+          if (typeof data.busText !== 'string' || data.busText.length > 2000) return;
+          if (typeof data.messageId !== 'string' || data.messageId.length > 128) return;
+          if (typeof data.fromName !== 'string') return;
+        } else if (data.type === 'HELLO') {
+          if (typeof data.deviceName !== 'string' || typeof data.displayName !== 'string') return;
+        } else if (data.type === 'ACK') {
+          if (typeof data.messageId !== 'string' || typeof data.toId !== 'string') return;
+        } else if (data.type !== 'BYE') {
+          return;
+        }
+        this.onPacket(data as unknown as MeshBusPacket);
       };
     }
   }

@@ -27,7 +27,6 @@ import {
 import { formatSafetyCode } from '../lib/crypto';
 import { checkPlatformBiometricAvailable } from '../lib/biometric';
 import { getNotificationPermission } from '../lib/notifications';
-import { firebaseProjectId } from '../lib/firebase';
 
 type AuthTab = 'google' | 'email' | 'phone' | 'apple';
 
@@ -130,9 +129,7 @@ export function SettingsView({
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('operation-not-allowed')) {
-        setAuthError(
-          `${t.settings.providerConsoleHint} (Firebase Console → ${firebaseProjectId} → Authentication → Sign-in method)`,
-        );
+        setAuthError(t.settings.providerConsoleHint);
       } else if (msg.includes('popup-closed-by-user')) {
         setAuthError('');
       } else {
@@ -160,8 +157,6 @@ export function SettingsView({
     await onRequestNotifications();
     setNotifPerm(getNotificationPermission());
   };
-
-  const consoleAuthUrl = `https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`;
 
   const languages: Array<{ id: Language; label: string }> = [
     { id: 'vi', label: 'Tiếng Việt' },
@@ -350,15 +345,7 @@ export function SettingsView({
                       </button>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.settings.emailGuide}{' '}
-                      <a
-                        href={consoleAuthUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sky-700 dark:text-sky-400 underline"
-                      >
-                        Firebase Console
-                      </a>
+                      {t.settings.emailGuide}
                     </p>
                   </div>
                 )}
@@ -373,15 +360,7 @@ export function SettingsView({
                       className="w-full sm:max-w-xs h-10 px-3 text-sm font-mono rounded-lg bg-slate-100 dark:bg-[#0B0F17] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100"
                     />
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.settings.phoneGuide}{' '}
-                      <a
-                        href={consoleAuthUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sky-700 dark:text-sky-400 underline"
-                      >
-                        Firebase Console → Sign-in method
-                      </a>
+                      {t.settings.phoneGuide}
                     </p>
                   </div>
                 )}
@@ -397,15 +376,7 @@ export function SettingsView({
                       Apple ID
                     </button>
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.settings.appleGuide}{' '}
-                      <a
-                        href={consoleAuthUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sky-700 dark:text-sky-400 underline"
-                      >
-                        Firebase Console → Sign-in method
-                      </a>
+                      {t.settings.appleGuide}
                     </p>
                   </div>
                 )}

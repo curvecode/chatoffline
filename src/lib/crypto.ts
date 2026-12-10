@@ -254,8 +254,77 @@ export async function decryptAesGcm(
   }
 }
 
+const PIN_PBKDF2_ITERATIONS = 150_000;
+
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+async function derivePinPbkdf2(pin: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    toArrayBuffer(enc.encode(`song-pin-v2:${pin.trim()}`)),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: toArrayBuffer(salt),
+      iterations,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
 export async function hashPin(pin: string): Promise<string> {
-  return sha256Hex(`song-pin-v1:${pin.trim()}`);
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const derived = await derivePinPbkdf2(pin, salt, PIN_PBKDF2_ITERATIONS);
+  return `pbkdf2$${PIN_PBKDF2_ITERATIONS}$${bytesToBase64(salt)}$${bytesToBase64(derived)}`;
+}
+
+export async function verifyPin(
+  pin: string,
+  storedHash: string,
+): Promise<{ valid: boolean; upgradedHash?: string }> {
+  const cleaned = pin.trim();
+  if (!cleaned || !storedHash) return { valid: false };
+
+  if (storedHash.startsWith('pbkdf2$')) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 4) return { valid: false };
+    const iterations = Number(parts[1]);
+    if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 2_000_000) {
+      return { valid: false };
+    }
+    try {
+      const salt = base64ToBytes(parts[2]);
+      const expected = base64ToBytes(parts[3]);
+      const actual = await derivePinPbkdf2(cleaned, salt, iterations);
+      return { valid: timingSafeEqualBytes(actual, expected) };
+    } catch {
+      return { valid: false };
+    }
+  }
+
+  // Legacy v1 unsalted SHA-256 verification — transparently upgrade to salted PBKDF2 on match
+  const legacyDigest = await sha256Hex(`song-pin-v1:${cleaned}`);
+  const enc = new TextEncoder();
+  const valid = timingSafeEqualBytes(enc.encode(legacyDigest), enc.encode(storedHash));
+  if (!valid) return { valid: false };
+  const upgradedHash = await hashPin(cleaned);
+  return { valid: true, upgradedHash };
 }
 
 export function generatePeerFingerprint(seed: string): string {

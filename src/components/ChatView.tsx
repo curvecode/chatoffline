@@ -109,6 +109,7 @@ export function ChatView({
   const [confirmClear, setConfirmClear] = useState(false);
   const [copiedBannerKey, setCopiedBannerKey] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const submittedLockRef = useRef(false);
 
   const isBroadcast = selectedPeerId === BROADCAST_CHANNEL_ID;
 
@@ -126,6 +127,7 @@ export function ChatView({
     setEditingAlias(false);
     setConfirmClear(false);
     setInspectedMsgId(null);
+    submittedLockRef.current = false;
     if (peer) {
       setAliasInput(peer.alias);
     }
@@ -189,10 +191,12 @@ export function ChatView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittedLockRef.current) return;
     const cleaned = draft.trim();
     if (!cleaned) return;
-    onSendMessage(cleaned.slice(0, SCHEMA_LIMITS.MESSAGE_TEXT_MAX));
+    submittedLockRef.current = true;
     setDraft('');
+    onSendMessage(cleaned.slice(0, SCHEMA_LIMITS.MESSAGE_TEXT_MAX));
   };
 
   const handleSaveAlias = () => {
@@ -763,9 +767,15 @@ export function ChatView({
               rows={1}
               value={draft}
               maxLength={SCHEMA_LIMITS.MESSAGE_TEXT_MAX}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                submittedLockRef.current = false;
+                setDraft(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) {
+                    return;
+                  }
                   e.preventDefault();
                   handleSubmit(e);
                 }

@@ -150,11 +150,15 @@ export default function App() {
   const pendingAckTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const prevReachableRef = useRef<Map<string, boolean>>(new Map());
   const seenRoomMsgIdsRef = useRef<Set<string>>(new Set());
+  const inFlightFlushIdsRef = useRef<Set<string>>(new Set());
+  const lastSendRef = useRef<{ peerId: string; text: string; atMs: number } | null>(null);
   const syncingRef = useRef(false);
   const selectedPeerIdRef = useRef<string | null>(selectedPeerId);
   const activeTabRef = useRef<NavTab>(activeTab);
+  const mobileShowChatRef = useRef<boolean>(mobileShowChat);
   selectedPeerIdRef.current = selectedPeerId;
   activeTabRef.current = activeTab;
+  mobileShowChatRef.current = mobileShowChat;
 
   const scheduleBusAckTimeout = useCallback((messageId: string, peerId: string) => {
     const existing = pendingAckTimersRef.current.get(messageId);
@@ -179,9 +183,17 @@ export default function App() {
   const isDark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
 
   const pushToast = useCallback(
-    (title: string, body?: string, tone: ToastItem['tone'] = 'info') => {
+    (
+      title: string,
+      body?: string,
+      tone: ToastItem['tone'] = 'info',
+      target?: { peerId?: string; tab?: NavTab },
+    ) => {
       const id = makeUniqueId('toast');
-      setToasts((prev) => [...prev.slice(-3), { id, title, body, tone }]);
+      setToasts((prev) => [
+        ...prev.slice(-3),
+        { id, title, body, tone, peerId: target?.peerId, tab: target?.tab },
+      ]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== id));
       }, 5600);
@@ -191,6 +203,27 @@ export default function App() {
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const isViewingPeerChat = useCallback((peerId: string) => {
+    const isMobileListOpen =
+      typeof window !== 'undefined' && window.innerWidth < 1024 && !mobileShowChatRef.current;
+    return activeTabRef.current === 'chat' && selectedPeerIdRef.current === peerId && !isMobileListOpen;
+  }, []);
+
+  const openChatFromNotification = useCallback((peerId?: string, tab: NavTab = 'chat') => {
+    setActiveTab(tab);
+    if (peerId) {
+      setSelectedPeerId(peerId);
+      setMobileShowChat(true);
+      if (peerId !== BROADCAST_CHANNEL_ID) {
+        setRawPeers((prev) =>
+          prev.map((p) => (p.id === peerId && p.unreadCount > 0 ? { ...p, unreadCount: 0 } : p)),
+        );
+      }
+    } else if (tab === 'chat' && selectedPeerIdRef.current) {
+      setMobileShowChat(true);
+    }
   }, []);
 
   const openP2PModal = useCallback((tab: P2PModalTab = 'firebase', roomCode = '') => {
@@ -227,7 +260,7 @@ export default function App() {
               : p,
           ),
         );
-        pushToast(prefsRef.current.webrtcConnectedLabel, undefined, 'success');
+        pushToast(prefsRef.current.webrtcConnectedLabel, undefined, 'success', { peerId });
         if (prefsRef.current.soundEnabled) playSubtleChime('connect');
       },
       onClose: (peerId) => {
@@ -260,8 +293,7 @@ export default function App() {
           syncedToCloud: false,
         };
         setMessages((prev) => (prev.some((m) => m.id === msgId) ? prev : [...prev, msg]));
-        const isViewing =
-          activeTabRef.current === 'chat' && selectedPeerIdRef.current === peerId;
+        const isViewing = isViewingPeerChat(peerId);
         setRawPeers((prev) =>
           prev.map((p) =>
             p.id === peerId
@@ -276,11 +308,16 @@ export default function App() {
           ),
         );
         if (!isViewing) {
-          pushToast(`${prefsRef.current.newMessageLabel} · ${incoming.senderName}`, incoming.text, 'info');
+          pushToast(`${prefsRef.current.newMessageLabel} · ${incoming.senderName}`, incoming.text, 'info', {
+            peerId,
+          });
         }
         if (prefsRef.current.soundEnabled) playSubtleChime('message');
         if (prefsRef.current.notificationsEnabled && document.visibilityState === 'hidden') {
-          triggerSystemNotification(`Sóng · ${incoming.senderName}`, incoming.text);
+          triggerSystemNotification(`Sóng · ${incoming.senderName}`, incoming.text, {
+            tag: `song-msg-${peerId}`,
+            onClick: () => openChatFromNotification(peerId),
+          });
         }
       },
       onAck: (_peerId, messageId) => {
@@ -294,7 +331,7 @@ export default function App() {
         );
       },
     }),
-    [pushToast],
+    [pushToast, isViewingPeerChat, openChatFromNotification],
   );
 
   const handleBleDisconnect = useCallback((peerId: string) => {
@@ -334,13 +371,35 @@ export default function App() {
           syncedToCloud: false,
         };
         setMessages((prev) => [...prev, msg]);
+        const isViewing = isViewingPeerChat(peerId);
+        if (!isViewing) {
+          setRawPeers((prev) =>
+            prev.map((p) =>
+              p.id === peerId
+                ? { ...p, unreadCount: p.unreadCount + 1, lastSeenAt: Date.now() }
+                : p,
+            ),
+          );
+          pushToast(`${prefsRef.current.newMessageLabel} · BLE`, incomingText, 'info', { peerId });
+        }
         if (settings.soundEnabled) playSubtleChime('message');
         if (settings.notificationsEnabled && document.visibilityState === 'hidden') {
-          triggerSystemNotification(`Sóng · BLE`, incomingText);
+          triggerSystemNotification(`Sóng · BLE`, incomingText, {
+            tag: `song-msg-${peerId}`,
+            onClick: () => openChatFromNotification(peerId),
+          });
         }
       });
     },
-    [identity, settings.soundEnabled, settings.notificationsEnabled, t.chat.you],
+    [
+      identity,
+      settings.soundEnabled,
+      settings.notificationsEnabled,
+      t.chat.you,
+      isViewingPeerChat,
+      openChatFromNotification,
+      pushToast,
+    ],
   );
 
   // Boot ECDH P-256 identity, diagnose Web Bluetooth, and restore previously paired real BLE devices
@@ -507,6 +566,7 @@ export default function App() {
         if (m.isBroadcast) return false;
         if (m.status !== 'queued' && m.status !== 'failed') return false;
         if (m.awaitingPeerReceipt) return false;
+        if (inFlightFlushIdsRef.current.has(m.id)) return false;
         if (targetPeerIds && !targetPeerIds.includes(m.peerDeviceId)) return false;
         const p = peerMap.get(m.peerDeviceId);
         if (!p) return false;
@@ -530,11 +590,16 @@ export default function App() {
 
       if (toFlush.length === 0) return;
 
+      for (const m of toFlush) {
+        inFlightFlushIdsRef.current.add(m.id);
+      }
+
       let sentCount = 0;
       let uploadedRelayCount = 0;
       let bleFailReason: 'no-session' | 'no-uart-service' | 'write-failed' | null = null;
       let bleFailDetail: string | undefined;
 
+      try {
       for (const msg of toFlush) {
         const peer = peerMap.get(msg.peerDeviceId);
         if (!peer) continue;
@@ -720,6 +785,11 @@ export default function App() {
           );
         }, totalDelay);
       }
+      } finally {
+        for (const m of toFlush) {
+          inFlightFlushIdsRef.current.delete(m.id);
+        }
+      }
 
       if (sentCount > 0) {
         pushToast(t.toasts.queueFlushed, `${sentCount}`, 'success');
@@ -892,8 +962,7 @@ export default function App() {
           // Only trigger toast/unread/chime for freshly received messages (not historical load)
           const isRecent = Date.now() - evt.sentAtMs < 60_000 || evt.status === 'sent';
           if (!isRecent) return;
-          const isViewing =
-            activeTabRef.current === 'chat' && selectedPeerIdRef.current === evt.roomId;
+          const isViewing = isViewingPeerChat(evt.roomId);
           if (!isViewing) {
             setRawPeers((prev) =>
               prev.map((p) =>
@@ -902,11 +971,16 @@ export default function App() {
                   : p,
               ),
             );
-            pushToast(`${prefsRef.current.newMessageLabel} · ${evt.senderName}`, evt.text, 'info');
+            pushToast(`${prefsRef.current.newMessageLabel} · ${evt.senderName}`, evt.text, 'info', {
+              peerId: evt.roomId,
+            });
           }
           if (prefsRef.current.soundEnabled) playSubtleChime('message');
           if (prefsRef.current.notificationsEnabled && document.visibilityState === 'hidden') {
-            triggerSystemNotification(`Sóng · ${evt.senderName}`, evt.text);
+            triggerSystemNotification(`Sóng · ${evt.senderName}`, evt.text, {
+              tag: `song-msg-${evt.roomId}`,
+              onClick: () => openChatFromNotification(evt.roomId),
+            });
           }
         },
         onOutgoingAck: (evt) => {
@@ -954,6 +1028,8 @@ export default function App() {
     settings.offlineOnlyMode,
     activeFirebaseRoomKey,
     pushToast,
+    isViewingPeerChat,
+    openChatFromNotification,
   ]);
 
   // Multi-tab real offline P2P mesh via BroadcastChannel (same browser profile)
@@ -978,7 +1054,9 @@ export default function App() {
           }
           const angle = Math.random() * Math.PI * 2;
           const dist = 9 + Math.random() * 7;
-          pushToast(t.toasts.newPeerTab, `${packet.displayName} (${packet.deviceAddress})`, 'info');
+          pushToast(t.toasts.newPeerTab, `${packet.displayName} (${packet.deviceAddress})`, 'info', {
+            peerId,
+          });
           if (settings.soundEnabled) playSubtleChime('connect');
           setTimeout(() => bus.announce(identity), 120);
           return [
@@ -1035,15 +1113,24 @@ export default function App() {
         if (!packet.isBroadcast) {
           bus.sendAck(packet.messageId, packet.fromId);
         }
-        if (!packet.isBroadcast && selectedPeerId !== senderId) {
+        const targetPeerId = packet.isBroadcast ? BROADCAST_CHANNEL_ID : senderId;
+        const isViewing = isViewingPeerChat(targetPeerId);
+        if (!packet.isBroadcast && !isViewing) {
           setRawPeers((prev) =>
             prev.map((p) => (p.id === senderId ? { ...p, unreadCount: p.unreadCount + 1 } : p)),
           );
         }
-        pushToast(`${t.toasts.newMessage} · ${packet.fromName}`, packet.busText, 'info');
+        if (!isViewing) {
+          pushToast(`${t.toasts.newMessage} · ${packet.fromName}`, packet.busText, 'info', {
+            peerId: targetPeerId,
+          });
+        }
         if (settings.soundEnabled) playSubtleChime('message');
         if (settings.notificationsEnabled && document.visibilityState === 'hidden') {
-          triggerSystemNotification(`Sóng · ${packet.fromName}`, packet.busText);
+          triggerSystemNotification(`Sóng · ${packet.fromName}`, packet.busText, {
+            tag: `song-msg-${targetPeerId}`,
+            onClick: () => openChatFromNotification(targetPeerId),
+          });
         }
       } else if (packet.type === 'ACK') {
         if (packet.toId !== identity.deviceId) return;
@@ -1265,9 +1352,20 @@ export default function App() {
     const cleanText = text.trim().slice(0, SCHEMA_LIMITS.MESSAGE_TEXT_MAX);
     if (!cleanText) return;
 
+    const now = Date.now();
+    const prevSend = lastSendRef.current;
+    if (
+      prevSend &&
+      prevSend.peerId === selectedPeerId &&
+      prevSend.text === cleanText &&
+      now - prevSend.atMs < 350
+    ) {
+      return;
+    }
+    lastSendRef.current = { peerId: selectedPeerId, text: cleanText, atMs: now };
+
     const encrypted = await encryptAesGcm(cleanText, identity.localSecretB64);
     const msgId = makeUniqueId('msg');
-    const now = Date.now();
 
     if (selectedPeerId === BROADCAST_CHANNEL_ID) {
       const reachablePeers = peers.filter((p) =>
@@ -1805,6 +1903,7 @@ export default function App() {
         t.toasts.roomCreated,
         incomingPeer.roomCode ? formatRoomCodeDisplay(incomingPeer.roomCode) : undefined,
         'success',
+        { peerId: incomingPeer.id },
       );
     } else if (toastKind === 'joined') {
       pushToast(t.toasts.roomJoined, incomingPeer.deviceName, 'success');
@@ -1978,10 +2077,17 @@ export default function App() {
           config={biometric}
           t={t}
           onUnlock={() => setIsLocked(false)}
+          onUpgradePinHash={(nextHash) =>
+            setBiometric((prev) => ({ ...prev, pinHash: nextHash }))
+          }
         />
       )}
 
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <ToastStack
+        toasts={toasts}
+        onDismiss={dismissToast}
+        onSelect={(toast) => openChatFromNotification(toast.peerId, toast.tab ?? 'chat')}
+      />
 
       <SafetyCodeModal
         peer={safetyPeer}
@@ -2203,11 +2309,19 @@ export default function App() {
               setSettings((prev) => ({ ...prev, notificationsEnabled: perm === 'granted' }));
             }}
             onTestNotification={() => {
-              pushToast(t.toasts.testNotificationTitle, t.toasts.testNotificationBody, 'info');
+              const targetPeerId = selectedPeerId ?? undefined;
+              pushToast(t.toasts.testNotificationTitle, t.toasts.testNotificationBody, 'info', {
+                peerId: targetPeerId,
+                tab: 'chat',
+              });
               if (settings.soundEnabled) playSubtleChime('message');
               triggerSystemNotification(
                 t.toasts.testNotificationTitle,
                 t.toasts.testNotificationBody,
+                {
+                  tag: 'song-test-notification',
+                  onClick: () => openChatFromNotification(targetPeerId, 'chat'),
+                },
               );
             }}
           />

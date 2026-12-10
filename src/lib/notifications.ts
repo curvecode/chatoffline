@@ -18,15 +18,28 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 }
 
-export function triggerSystemNotification(title: string, body: string): void {
+export function triggerSystemNotification(
+  title: string,
+  body: string,
+  options?: { tag?: string; onClick?: () => void },
+): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
   try {
-    new Notification(title, {
+    const notification = new Notification(title, {
       body,
       silent: false,
-      tag: 'song-mesh-msg',
+      tag: options?.tag ?? 'song-mesh-msg',
     });
+    notification.onclick = () => {
+      try {
+        window.focus();
+      } catch {
+        // Ignore if browser restricts programmatic focus
+      }
+      notification.close();
+      options?.onClick?.();
+    };
   } catch {
     // Some iframe sandboxes block constructor calls silently
   }

@@ -88,6 +88,9 @@ function encodeToken(payload: HandshakePayload): string {
 
 function decodeToken(raw: string): HandshakePayload {
   const trimmed = raw.trim().replace(/\s+/g, '');
+  if (!trimmed || trimmed.length > 65_536) {
+    throw new Error('INVALID_WEBRTC_TOKEN');
+  }
   const body = trimmed.startsWith('SONG1:') ? trimmed.slice(6) : trimmed;
   const bin = atob(body);
   const bytes = new Uint8Array(bin.length);
@@ -96,16 +99,38 @@ function decodeToken(raw: string): HandshakePayload {
   }
   const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<HandshakePayload>;
   if (
+    !parsed ||
+    typeof parsed !== 'object' ||
     parsed.v !== 1 ||
     (parsed.kind !== 'offer' && parsed.kind !== 'answer') ||
-    !parsed.sdp ||
-    !parsed.pubX ||
-    !parsed.pubY ||
-    !parsed.deviceId
+    typeof parsed.sdp !== 'string' ||
+    parsed.sdp.length === 0 ||
+    parsed.sdp.length > 32_768 ||
+    typeof parsed.pubX !== 'string' ||
+    parsed.pubX.length < 16 ||
+    parsed.pubX.length > 128 ||
+    !/^[A-Za-z0-9_-]+$/.test(parsed.pubX) ||
+    typeof parsed.pubY !== 'string' ||
+    parsed.pubY.length < 16 ||
+    parsed.pubY.length > 128 ||
+    !/^[A-Za-z0-9_-]+$/.test(parsed.pubY) ||
+    typeof parsed.deviceId !== 'string' ||
+    parsed.deviceId.length === 0 ||
+    parsed.deviceId.length > 128
   ) {
     throw new Error('INVALID_WEBRTC_TOKEN');
   }
-  return parsed as HandshakePayload;
+  return {
+    v: 1,
+    kind: parsed.kind,
+    deviceId: sanitizeId(parsed.deviceId, 'rtc'),
+    displayName: typeof parsed.displayName === 'string' ? parsed.displayName.slice(0, 80) : 'WebRTC Peer',
+    deviceAddress: typeof parsed.deviceAddress === 'string' ? parsed.deviceAddress.slice(0, 64) : '',
+    pubX: parsed.pubX,
+    pubY: parsed.pubY,
+    fp: typeof parsed.fp === 'string' ? parsed.fp.slice(0, 64) : '',
+    sdp: parsed.sdp,
+  };
 }
 
 async function waitForIceGathering(pc: RTCPeerConnection, timeoutMs = 2800): Promise<void> {

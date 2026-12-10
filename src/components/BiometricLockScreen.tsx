@@ -1,23 +1,46 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Delete, Fingerprint, Lock } from 'lucide-react';
 import type { Translations } from '../i18n';
 import type { BiometricConfig } from '../types';
 import { verifyBiometricCredential } from '../lib/biometric';
-import { hashPin } from '../lib/crypto';
+import { verifyPin } from '../lib/crypto';
 
 interface BiometricLockScreenProps {
   config: BiometricConfig;
   t: Translations;
   onUnlock: () => void;
+  onUpgradePinHash?: (nextHash: string) => void;
 }
 
 const KEYPAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'del'] as const;
 
-export function BiometricLockScreen({ config, t, onUnlock }: BiometricLockScreenProps) {
+export function BiometricLockScreen({
+  config,
+  t,
+  onUnlock,
+  onUpgradePinHash,
+}: BiometricLockScreenProps) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checkingBio, setCheckingBio] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockedUntilMs, setLockedUntilMs] = useState(0);
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  useEffect(() => {
+    if (lockedUntilMs <= Date.now()) {
+      setCooldownSec(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((lockedUntilMs - Date.now()) / 1000));
+      setCooldownSec(rem);
+    };
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [lockedUntilMs]);
 
   const handleBiometric = async () => {
     if (!config.credentialId) return;
@@ -26,6 +49,8 @@ export function BiometricLockScreen({ config, t, onUnlock }: BiometricLockScreen
     const ok = await verifyBiometricCredential(config.credentialId);
     setCheckingBio(false);
     if (ok) {
+      setFailedAttempts(0);
+      setLockedUntilMs(0);
       onUnlock();
     } else {
       setError(t.lockScreen.biometricFailed);
@@ -33,6 +58,7 @@ export function BiometricLockScreen({ config, t, onUnlock }: BiometricLockScreen
   };
 
   const handleDigit = async (key: string) => {
+    if (lockedUntilMs > Date.now()) return;
     setError('');
     if (key === 'clear') {
       setPin('');
@@ -47,12 +73,24 @@ export function BiometricLockScreen({ config, t, onUnlock }: BiometricLockScreen
     setPin(next);
 
     if (next.length === 6 && config.pinHash) {
-      const hashed = await hashPin(next);
-      if (hashed === config.pinHash) {
+      const res = await verifyPin(next, config.pinHash);
+      if (res.valid) {
+        if (res.upgradedHash) {
+          onUpgradePinHash?.(res.upgradedHash);
+        }
+        setFailedAttempts(0);
+        setLockedUntilMs(0);
         setPin('');
         onUnlock();
       } else {
-        setError(t.lockScreen.wrongPin);
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
+        if (nextAttempts >= 5) {
+          const penaltyMs = Math.min(300_000, 30_000 * 2 ** Math.min(3, nextAttempts - 5));
+          setLockedUntilMs(Date.now() + penaltyMs);
+        } else {
+          setError(t.lockScreen.wrongPin);
+        }
         setTimeout(() => setPin(''), 260);
       }
     }
@@ -115,8 +153,9 @@ export function BiometricLockScreen({ config, t, onUnlock }: BiometricLockScreen
                 <button
                   key={key}
                   type="button"
+                  disabled={cooldownSec > 0}
                   onClick={() => void handleDigit(key)}
-                  className="h-12 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center font-mono tabular-nums text-base font-medium"
+                  className="h-12 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 active:scale-95 transition-all flex items-center justify-center font-mono tabular-nums text-base font-medium"
                 >
                   {key === 'clear' ? (
                     <span className="font-sans text-xs text-slate-500 dark:text-slate-400">
@@ -133,9 +172,11 @@ export function BiometricLockScreen({ config, t, onUnlock }: BiometricLockScreen
           </div>
         )}
 
-        {error && (
+        {(cooldownSec > 0 || error) && (
           <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
-            {error}
+            {cooldownSec > 0
+              ? t.lockScreen.tooManyAttempts.replace('{s}', String(cooldownSec))
+              : error}
           </p>
         )}
       </motion.div>
